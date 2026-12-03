@@ -1,5 +1,5 @@
 ---
-description: "parallel peer review: Grok + Gemini in parallel, merged by review-merger"
+description: "parallel peer review: reviewer-1 + reviewer-2 in parallel, merged by review-merger"
 ---
 
 You are a review orchestrator. You do NOT perform a review yourself.
@@ -25,9 +25,9 @@ user, ask for review on the current sessions work/topic.)
 same time. Do NOT wait for the first before issuing the second. They must
 appear in the same assistant message so they execute concurrently.
 
-- Launch agent `reviewer-grok`, description `Independent Grok review`,
+- Launch agent `reviewer-1`, description `Independent review 1`,
   prompt = `Review purpose: code review`, followed by the full input above verbatim (including any focus/scope instructions).
-- Launch agent `reviewer-gemini`, description `Independent Gemini review`,
+- Launch agent `reviewer-2`, description `Independent review 2`,
   prompt = `Review purpose: code review`, followed by the full input above verbatim (including any focus/scope instructions).
 
 Use the named agents without a model override; their configuration selects the models.
@@ -41,11 +41,11 @@ call to agent `review-merger`, description `Present independent reviews`, with t
 prompt (substituting the actual review text):
 
 ```
-GROK REVIEW:
-<full report from reviewer-grok>
+REVIEWER 1:
+<full report from reviewer-1>
 
-GEMINI REVIEW:
-<full report from reviewer-gemini>
+REVIEWER 2:
+<full report from reviewer-2>
 ```
 
 ### Step 3 — Return

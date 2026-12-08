@@ -209,10 +209,6 @@
         "skill": "allow",
       },
     },
-    "test-runner": {
-      "model": "amazon-bedrock/us.openai.gpt-6.1-terra",
-      "variant": "low",
-    },
     "taskagent-reader": {
       "model": "google-vertex/gemini-3.5-flash-lite",
       "variant": "low",

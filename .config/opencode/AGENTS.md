@@ -78,7 +78,7 @@ shared OpenCode v2 daemon.
 
 # data
 
-Avoid reading large data files directly, to preserve context. Delegate it to a subagent or use tools like ugrep, ripgrep or jq.
+Avoid reading large data files directly, to preserve context. Delegate very noisy test suites or large log/data investigations to a `general` (or `explore` for read-only) subagent and ask for a concise summary, or filter with tools like ugrep, ripgrep, or jq.
 
 # One-off inspection, data processing and verification
 

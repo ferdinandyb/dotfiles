@@ -1,7 +1,7 @@
 import { Plugin } from "@opencode/plugin/tui"
 import { createEffect } from "solid-js"
 import { spawnSync } from "node:child_process"
-import { deriveSessionStatus, extractTmuxLabel, resolveTmuxPane } from "../../plugins/lib/tmux-title-label"
+import { deriveSessionStatus, extractTmuxLabel, resolveTmuxPane } from "./tmux-title-label"
 import { publish, safeWorktree, syncWorktreeTitles, tmuxSocket, unpublish } from "../../../../.local/lib/project-tools"
 
 export default Plugin.define({

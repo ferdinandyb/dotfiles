@@ -4,7 +4,7 @@ import {
   extractTmuxLabel,
   isResumeLaunch,
   resolveTmuxPane,
-} from "../plugins/lib/tmux-title-label"
+} from "../cli-plugins/tmux-title/tmux-title-label"
 
 test("extractTmuxLabel extracts clean prefix label up to 15 chars", () => {
   expect(extractTmuxLabel("tmux-title | Short tmux titles")).toBe("tmux-title")

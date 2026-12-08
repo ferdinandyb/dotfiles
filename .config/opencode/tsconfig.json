@@ -9,5 +9,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["plugins/**/*.ts", "cli-plugins/**/*.ts"]
+  "include": ["plugins/**/*.ts", "cli-plugins/**/*.ts", "tests/permission-guard.test.ts", "tests/read-permission.test.ts"]
 }

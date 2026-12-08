@@ -4,7 +4,6 @@
 "
 
 Plug 'NickvanDyke/opencode.nvim'
-Plug 'ThePrimeagen/99'
 
 " Must be set before plug#end() -- opencode merges vim.g.opencode_opts into
 " its config the first time that loads, so a PlugLoaded hook would be too
@@ -43,6 +42,7 @@ vim.g.opencode_opts = {
   },
 }
 EOF
+autocmd User PlugLoaded lua require("opencode_inline").setup({ agent = "oneshot" })
 
 " --- opencode keymaps --------------------------------------------------------
 nnoremap <leader>aa <cmd>lua require("opencode").ask("@this: ")<cr>
@@ -116,36 +116,8 @@ nnoremap <expr> ga luaeval('require("opencode").operator("@this ")')
 xnoremap <expr> ga luaeval('require("opencode").operator("@this ")')
 nnoremap <expr> gaa luaeval('require("opencode").operator("@this ")') . '_'
 
-" --- 99 keymaps --------------------------------------------------------------
-nnoremap <leader>ks <cmd>lua require("99").search()<cr>
-xnoremap <leader>kv :<C-u>lua require("99").visual()<cr>
-nnoremap <leader>kx <cmd>lua require("99").stop_all_requests()<cr>
-nnoremap <leader>ko <cmd>lua require("99").open()<cr>
-nnoremap <leader>kl <cmd>lua require("99").view_logs()<cr>
-
-" 99 needs setup() and the plugin must already be loaded, so run it on the
-" User PlugLoaded hook (fired by vimrc right after plug#end()).
-" Route 99 through the `kilenc` opencode agent instead of its hardcoded `--agent build`.
-function! s:setup_99() abort
-lua << EOF
-local Providers = require("99.providers")
-local base_build_command = Providers.OpenCodeProvider._build_command
-local KilencProvider = setmetatable({}, { __index = Providers.OpenCodeProvider })
-function KilencProvider._build_command(self, query, context)
-  local cmd = base_build_command(self, query, context)
-  for i = 2, #cmd do
-    if cmd[i - 1] == "--agent" then
-      cmd[i] = "kilenc"
-    end
-  end
-  return cmd
-end
-require("99").setup({
-  md_files = { "AGENTS.md" },
-  model = "google-vertex/gemini-3.5-flash-lite#low",
-  tmp_dir = "$TMPDIR/opencode/99",
-  provider = KilencProvider,
-})
-EOF
-endfunction
-autocmd User PlugLoaded ++nested call s:setup_99()
+" --- opencode_inline keymaps -------------------------------------------------
+nnoremap <leader>ai <cmd>lua require("opencode_inline").inline()<cr>
+xnoremap <leader>ai :<C-u>lua require("opencode_inline").visual()<cr>
+nnoremap <leader>aq <cmd>lua require("opencode_inline").search()<cr>
+nnoremap <leader>ax <cmd>lua require("opencode_inline").stop_all()<cr>

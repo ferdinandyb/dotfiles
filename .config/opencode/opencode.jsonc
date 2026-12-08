@@ -541,35 +541,20 @@
       "model": "google-vertex/gemini-3.5-flash-lite",
       "variant": "low",
     },
-    // Backend agent for the "99" (kilenc) nvim plugin (headless `opencode run`).
-    "kilenc": {
+    // Hidden non-interactive agent for shell `ask`, scripts, and Neovim `opencode_inline`.
+    "oneshot": {
       "mode": "primary",
       "hidden": true,
       "model": "amazon-bedrock/us.openai.gpt-6.2-sol",
-      "variant": "medium",
+      "variant": "high",
+      "prompt": "You are a non-interactive one-shot assistant invoked via `opencode run` and captured directly by callers (scripts or editor buffers). Answer directly and obey the requested output format exactly — no greeting, no preamble, no explanation, no markdown code fences, and no trailing commentary unless explicitly requested.",
       "permission": {
         "task": "deny",
         "bash": "deny",
         "webfetch": "deny",
+        "websearch": "deny",
         "todowrite": "deny",
-        "edit": {
-          "*": "deny",
-          "**/T/opencode/**": "allow",
-          "**/tmp/opencode/**": "allow",
-        },
-      },
-    },
-    "cli-prompt": {
-      "mode": "primary",
-      "hidden": true,
-      "model": "amazon-bedrock/us.openai.gpt-6.1-terra",
-      "variant": "low",
-      "prompt": "You are a non-interactive CLI assistant, invoked with a single prompt (often piped via stdin) and captured as plain text. Answer directly and concisely. Obey the requested output format exactly: if asked to reply with a single word or specific value, output only that and nothing else — no greeting, no preamble, no explanation, no markdown, no trailing commentary.",
-      "permission": {
-        "task": "deny",
-        "bash": "deny",
-        "webfetch": "deny",
-        "todowrite": "deny",
+        "project_*": "deny",
         "edit": {
           "*": "deny",
         },

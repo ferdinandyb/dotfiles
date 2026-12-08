@@ -35,3 +35,11 @@ function opencode() {
 		TMUX= STY= command opencode "$@"
 	fi
 }
+
+function oc() {
+	if [[ -n "${TMUX:-}" ]]; then
+		project-tools show opencode "$@"
+	else
+		opencode "$@"
+	fi
+}

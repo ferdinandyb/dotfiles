@@ -1,0 +1,31 @@
+#!/bin/sh
+# Wrapper named "nvim" so tuicr passes +<line> <file>.
+# Routes into project Neovim via tmux when available; always falls back to a
+# local terminal editor inside tuicr if anything fails.
+
+line=""
+file=""
+if [ $# -eq 2 ]; then
+  case "$1" in
+    +[0-9]*)
+      line="${1#+}"
+      file="$2"
+      ;;
+  esac
+elif [ $# -eq 1 ]; then
+  file="$1"
+fi
+
+if [ -n "${TMUX:-}" ] && [ -n "${TMUX_PANE:-}" ] && [ -n "$file" ] && [ -x "$HOME/.local/bin/project-tools" ]; then
+  if [ -n "$line" ]; then
+    "$HOME/.local/bin/project-tools" editor --line "$line" "$file" 2>/dev/null && exit 0
+  else
+    "$HOME/.local/bin/project-tools" editor "$file" 2>/dev/null && exit 0
+  fi
+fi
+
+fallback="${EDITOR:-nvim}"
+case "$fallback" in
+  *tuicr-editor/nvim*) fallback="nvim" ;;
+esac
+exec "$fallback" "$@"

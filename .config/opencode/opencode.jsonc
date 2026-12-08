@@ -58,6 +58,11 @@
     "paths": []
   },
   "permission": {
+    "project_open": "allow",
+    "project_quickfix": "allow",
+    "project_review": "allow",
+    "project_review_comments": "allow",
+    "project_review_add": "ask",
     "tmux-mcp_*": "ask",
     // Slack MCP is toggled on manually per-session (Ctrl+P -> MCPs dialog), not enabled
     // in config. These gate the write-capable tools behind approval whenever it's

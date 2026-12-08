@@ -3,4 +3,5 @@ no_update_check = true
 theme_dark = "solarized-dark"
 theme_light = "solarized-light"
 comment_vim = true
+editor = "/Users/bence.ferdinandy/.local/lib/tuicr-editor/nvim"
 wrap = true

@@ -72,9 +72,9 @@ I use `yadm` for my dotfiles. There is a README for it at ~/README.md
 
 # nvim context
 
-If `$NVIM` is set, this session is running under a neovim instance -- see the
-`nvim-context` skill for reading cursor position/visual selection or opening
-files/quickfix lists in it.
+Use `project.open` and `project.quickfix` for opening files and loading quickfix
+lists in the project's Neovim. Do not infer an editor socket from `$NVIM` in the
+shared OpenCode v2 daemon.
 
 # data
 

@@ -41,6 +41,24 @@
  | Search Selection  | `Shift-s` (in copy mode)          | Plugin (tmux-open)          |
  | FZF URLs          | `Prefix + Ctrl-h`                 | Plugin (tmux-fzf-links)     |
 
+## Project tools
+
+`Alt-o` focuses or spawns the worktree's OpenCode window; `Alt-n` focuses or
+spawns Neovim; `Alt-u` focuses or spawns a full-screen `tuicr --working-tree`
+window. They match by canonical git worktree (or directory outside git) using
+pane metadata and `tuicr`'s native `active_sessions.json` — no hooks, no window
+name assumptions, and no imposed layout.
+
+When multiple instances share a worktree, `project-tools` picks the remembered
+pane, then the same tmux session, then the most recently active window. In Neovim,
+`:ProjectBind opencode|tuicr` pins a specific pane manually, and
+`<leader>ac` sends `tuicr` review comments to the project's OpenCode session.
+
+`tuicr` uses `~/.local/lib/tuicr-editor/nvim` so `e` passes `+<line> <file>`,
+routes to the worktree's Neovim in tmux (spawning it if needed), and falls back
+to `$EDITOR`/`nvim` inside `tuicr` on any failure or outside tmux. See
+`~/.config/agents/ai-assistance.md` for the full workflow reference.
+
 ## Plugins
 
   | Plugin         | Description                        |

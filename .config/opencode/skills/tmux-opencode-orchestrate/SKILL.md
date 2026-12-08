@@ -1,6 +1,6 @@
 ---
 name: tmux-opencode-orchestrate
-description: Coordinate OpenCode v2 sessions displayed in Neovim Floaterms inside tmux. Use for worker status, explicit-session prompt dispatch, interrupting work, or reconnecting a worker client.
+description: Coordinate OpenCode v2 clients in ordinary tmux windows using exact session identity. Use for worker status, explicit-session prompt dispatch, interrupting work, or reconnecting a worker client.
 ---
 
 # OpenCode v2 workers
@@ -48,11 +48,14 @@ before each dispatch; multiple targets are not an atomic broadcast.
 
 ## Reconnect a client
 
-After confirming the target session is idle, a known Neovim socket can recreate
-its named Floaterm with `OpencodeFloat --session ses_XXX`. The production launcher
-must use `opencode` without the v1 `--port 0` flag. Re-query the Floaterm job ID
-after reconnecting. Restarting the shared service affects all workers: never use
-`service restart` as a single-worker restart.
+After confirming the target session is idle, reconnect a TUI in its ordinary
+tmux window with `opencode /path/to/worktree --session ses_XXX`. Alt-o focuses
+the associated client or creates a shell-backed window; its saved exact session
+can be resumed after exit. Never type a restart command into an unknown running
+pane, use a window name as identity, or substitute a most-recent session.
+Restarting the shared service affects all workers: never use `service restart`
+as a single-worker restart. The v1 `--port 0` flag and `OpencodeFloat` workflow
+are obsolete here.
 
 Neither `$NVIM` nor the service process environment identifies every attached
 editor. Require an explicit editor association or user-provided socket.

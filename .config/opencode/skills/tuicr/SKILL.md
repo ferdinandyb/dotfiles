@@ -1,13 +1,22 @@
 ---
 name: tuicr
-description: Use tuicr's review CLI to read and add comments in active TUI review sessions, and launch tuicr in the host neovim (or a tmux pane) when a user needs an interactive review pane.
+description: Use project.review, project.review_comments, and project.review_add for the worktree's active tuicr review, or tuicr's review CLI directly. Never infer an editor or review from the shared daemon's environment.
 ---
 
 # tuicr Review Workflow
 
-Use `tuicr review` as the default agent interface. The TUI is where the human
-reviews code; the CLI is how the agent discovers active sessions, reads user
-comments, and, only when appropriate, adds agent-authored comments.
+Use `project.review`, `project.review_comments`, and `project.review_add` when
+available, or `tuicr review` directly. The TUI is where the human reviews code;
+these tools discover active sessions via tuicr's native `active_sessions.json`
+and `tuicr review list --repo <worktree>`, independent of window names or hooks.
+
+- `project.review({directory?})`: focuses an existing tuicr pane for the
+  worktree or opens a full-screen `tuicr --working-tree` window in tmux.
+- `project.review_comments({directory?})`: reads comments from the active
+  review (or the most recent associated review after tuicr closes) and returns
+  its `session_file`, `slug`, `kind`, `active`, and `comments`.
+- `project.review_add({content, file?, line?, end_line?, side?, type?, username?})`:
+  adds a comment directly to the active review session (permission-gated).
 
 ## Core Rule
 
@@ -68,36 +77,17 @@ require either just to connect to an existing active session.
 
 ## Start A Session
 
-When the user needs an interactive tuicr pane and no active session exists:
-
-| Environment | Action |
-|-------------|--------|
-| `$NVIM` is set | Run `nvim --server "$NVIM" --remote-send ':Tuicr {path/to/repo}<CR>'` (launches in the host neovim's own floaterm; see the nvim-context skill) |
-| `$TMUX` is set | Run `tuicr-wrapper.sh /path/to/repo` |
-| Neither is set | Tell the user you are waiting for them to start `tuicr` in the repo, then attach with `tuicr review list` after they say it is ready |
-
-`$NVIM` takes priority over `$TMUX` when both are set (nvim is almost always
-itself running inside tmux, so the floaterm case wins).
-
-The tmux wrapper path is relative to this skill directory:
-
-```bash
-<skill-directory>/tuicr-wrapper.sh /path/to/repo
-```
-
-If your tool supports command timeouts, use a long timeout, such as 10 minutes,
-because the wrapper waits for the TUI to exit. Once the TUI creates its active
-session, use `tuicr review list --repo /path/to/repo` to capture the slug. If
-your environment cannot run another command while the wrapper is waiting, read
-the comments after the user exits tuicr.
+Use `project.review`, optionally with an explicitly requested directory. Humans
+can also press `Alt-u` in tmux/Neovim or run `:Tuicr /path/to/repo`, or start
+`tuicr` / `tc` manually — upstream tuicr writes its live state to
+`active_sessions.json`, so manual launches are discovered automatically.
 
 ## Read User Comments
 
 This is the main review loop for user-led review.
 
-There is no push stream from tuicr to the agent. Read comments by running the
-CLI on demand. After the user says comments are ready, or after the TUI exits,
-run:
+Read on demand with `project.review_comments`, including after tuicr closes.
+For an explicit CLI review, after the user says comments are ready, run:
 
 ```bash
 tuicr review comments --repo /path/to/repo --session <slug>
@@ -119,6 +109,7 @@ Treat these comments as the user's review feedback:
 
 - `issue`: blocking problem to fix first
 - `suggestion`: consider implementing or explain why not
+- `question`: answer clearly
 - `note`: answer or acknowledge
 - `praise`: no action required
 
@@ -174,36 +165,12 @@ For structured input, use `--input` with literal JSON, `@path/to/file.json`, or
 `-` for stdin. Supported target types are `review`, `file`, `line`, and
 `line_range`.
 
-## Legacy Export Output
-
-Older wrapper-driven flows may emit:
-
-```text
-=== TUICR INSTRUCTIONS ===
-...
-=== END TUICR INSTRUCTIONS ===
-```
-
-If present, process those instructions. Otherwise prefer
-`tuicr review comments`; it is the primary source of review feedback. If the
-wrapper mentions clipboard export, ask the user to paste it only when the CLI
-comments are unavailable.
-
-## Multiplexer Tips
-
-tmux:
-
-- Switch panes: `Ctrl-b` then arrow keys
-- Close tuicr: press `q`
-- Resize panes: `Ctrl-b` then `Ctrl-arrow`
-- Zoom pane: `Ctrl-b` then `z`
-
 ## Error Handling
 
 | Situation | Action |
 |-----------|--------|
 | Multiple plausible active sessions | Ask which session slug to use |
-| No active session, `$NVIM`/`$TMUX` available | Start a new tuicr pane (nvim floaterm or tmux wrapper) |
+| No active associated review | Use `project.review`, or ask the user to start/select one |
 | No active session, neither available | Tell the user you are waiting for them to start `tuicr` |
 | `tuicr` not installed | Tell the user to install tuicr |
 | Not a repository | Ask for the correct repo directory |

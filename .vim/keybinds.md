@@ -90,14 +90,14 @@ The rest is fugitive: `gs` status · `gS` status in a vertical split ·
 `<leader>Gd` vertical diff · `<leader>Gb` copy the file's web URL (works on a
 visual range too).
 
-## AI — `<leader>a`  *(opencode.nvim)* and `<leader>k`  *(99)*
+## AI — `<leader>a`  *(opencode.nvim + opencode_inline)*
 
-opencode: `aa` ask about this · `ap` prompt with this · `as` pick a session.
+opencode: `aa` ask about this · `as` select prompt/command · `ac` send `tuicr` review comments.
 Prompt templates: `ae` explain · `af` fix diagnostics · `ar` review · `ad` document ·
 `at` add tests. `ga{motion}` / `gaa` send a range / the current line (operator,
 dot-repeatable).
 
-99 *(kilenc)*: `ks` search · `kv` (visual) replace.
+opencode_inline *(oneshot)*: `ai` inline edit (Normal: cursor, Visual: replace selection) · `aq` semantic search → quickfix · `ax` cancel.
 
 ## REPL — `<leader>s`  *(vim-slime)*
 
@@ -108,8 +108,12 @@ cell · in visual mode, `<leader>s` sends the selection.
 
 `tb` line blame · `tw` word diff · `tg` distraction-free (Goyo).
 
-**Floaterm toggles are on `<A-*>` (Alt), the same chord in every mode:**
-`<A-u>` tuicr review pane · `<A-o>` opencode pane · `<A-t>` hide all floaterms.
+**Project tools use ordinary tmux windows (tmux global bindings):**
+`Alt-o` OpenCode · `Alt-n` Neovim · `Alt-u` full-screen `tuicr` review.
+Each finds or spawns the instance for the current git worktree automatically.
+`:ProjectBind opencode|tuicr` overrides the preferred pane if multiple exist in one worktree.
+`<leader>ac` sends the associated review's comments to the project's OpenCode session.
+`<A-t>` still hides other Floaterms, not these tmux windows.
 
 Split/vsplit toggle for the focused floaterm is `<C-w>ö`/`<C-w>ü`
 (normal-mode only, see Everyday keys above) — buffer-local override of the

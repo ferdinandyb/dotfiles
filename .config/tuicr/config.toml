@@ -3,5 +3,18 @@ no_update_check = true
 theme_dark = "solarized-dark"
 theme_light = "solarized-light"
 comment_vim = true
+backend = "cli"
 editor = "/Users/bence.ferdinandy/.local/lib/tuicr-editor/nvim"
 wrap = true
+wrap_style = "gutter"
+
+comment_types = [
+  { id = "issue", color = "red", definition = "must fix before accepting (aka blocker)" },
+  { id = "suggestion", color = "yellow", definition = "change request (aka review)" },
+  { id = "question", color = "blue", definition = "seeking clarification" },
+  { id = "note", color = "gray", definition = "low priority / style (aka nitpick)" },
+  { id = "praise", color = "green", definition = "optional, non-actionable (aka insight)" },
+]
+
+[forge]
+comment_type_prefix = false

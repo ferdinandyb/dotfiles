@@ -29,13 +29,13 @@ report.list.columns=uuid.short,start.age,entry.age,depends.indicator,priority,pr
 report.list.labels=UUID,Active,Age,D,P,Project,Tags,Description,Urg
 report.list.filter=+agent status:pending
 
-report.ready.columns=uuid.short,start.age,entry.age,depends.indicator,priority,project,tags,description,urgency
+report.ready.columns=uuid.short,start.age,entry.age,depends.indicator,priority,project,tags,description.count,urgency
 report.ready.labels=UUID,Active,Age,D,P,Project,Tags,Description,Urg
-report.ready.filter=+agent
+report.ready.filter=+agent +READY
 
-report.next.columns=uuid.short,start.age,entry.age,depends,priority,project,tags,description,urgency
+report.next.columns=uuid.short,start.age,entry.age,depends,priority,project,tags,description.count,urgency
 report.next.labels=UUID,Active,Age,Deps,P,Project,Tags,Description,Urg
-report.next.filter=+agent
+report.next.filter=+agent status:pending limit:page
 
 # Human-friendly report: clean descriptions, no annotations, with both ID and UUID
 report.human.description=Clean task list for humans (no annotations)

@@ -10,7 +10,9 @@
   "session": {
     "sidebar": "auto",
     "thinking": "hide",
-    "scrollbar": false
+    "scrollbar": false,
+    "verbosity": "medium"
+  },
   },
   "keybinds": {
     "leader": "ctrl+x",

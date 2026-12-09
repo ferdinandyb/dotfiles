@@ -1,0 +1,11 @@
+[cmd.my]
+open = '''
+url => url && pager.extern(
+  'case $(uname -s) in Darwin) open "$URL";; *) xdg-open "$URL";; esac >/dev/null 2>&1 &',
+  {env: {URL: String(url)}, suspend: false}
+)
+'''
+
+[page]
+'M-g' = '() => cmd.my.open(buffer.hoverLink)'
+'M-G' = '() => cmd.my.open(buffer.url)'

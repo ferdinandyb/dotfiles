@@ -191,6 +191,5 @@ Examples:
 ## General Rules
 
 - Never edit git config
-- Never push (permission denied)
 - Prefer rebasing over merge commits
 - Fast-forward merges when possible

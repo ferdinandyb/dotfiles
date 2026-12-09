@@ -6,19 +6,18 @@ const REMINDER = "<system-reminder>\nException: Read-only taskagent commands (li
 export default Plugin.define({
   id: "taskagent-plan-allow",
   async setup(ctx) {
-    await ctx.session.hook("context", async (event) => {
-      if (event.agent !== "plan") return
-      const entered = event.messages.findLastIndex((message) =>
-        message.role === "user" && message.content.some((part) =>
+    await ctx.session.hook("context", (event) => {
+      let reminded = false
+      for (let i = event.messages.length - 1; i >= 0; i--) {
+        const message = event.messages[i]
+        if (message.role !== "user") continue
+        if (message.content.some((part) => part.type === "text" && part.text === REMINDER)) reminded = true
+        if (!message.content.some((part) =>
           part.type === "text" && part.text.startsWith("<system-reminder>\nYou are in Plan mode."),
-        ),
-      )
-      if (event.messages.slice(entered + 1).some((message) =>
-        message.role === "user" && message.content.some((part) => part.type === "text" && part.text === REMINDER),
-      )) return
-      const at = Math.max(entered + 1, event.messages.at(-1)?.role === "user" ? event.messages.length - 1 : event.messages.length)
-      event.messages.splice(at, 0, Message.user(REMINDER))
-      await ctx.session.synthetic({ sessionID: event.sessionID, text: REMINDER, resume: false })
+        )) continue
+        if (!reminded) event.messages.splice(i + 1, 0, Message.user(REMINDER))
+        reminded = false
+      }
     })
   },
 })

@@ -13,6 +13,9 @@
     "scrollbar": false,
     "verbosity": "medium"
   },
+  "mini": {
+    "thinking": "show",
+    "tools": "show"
   },
   "keybinds": {
     "leader": "ctrl+x",

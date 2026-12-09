@@ -44,12 +44,34 @@ park such work in TodoWrite — TodoWrite dies with the session.
 
 Otherwise, default to **not** creating a task. In-session steps go to TodoWrite.
 
+## Jira tasks imported by Bugwarrior
+
+Bugwarrior imports Jira tickets into the shared database. Use those tasks as
+parents; do not create duplicate `+agent` tasks for the same tickets or add
+`+agent` to imported tasks. Update ticket status and other Jira fields through
+Jira, not taskagent. Bugwarrior refreshes the local copy.
+
+```bash
+taskagent jiraid.any: status:pending agentinfo   # find imported Jira tasks
+taskagent jiraid.is:<ticket-ID> agentinfo        # find the ticket's UUID
+taskagent <parent_uuid> info                    # read the imported task
+taskagent add "Follow-up" discovered_from:<parent_uuid>
+taskagent discovered_from:<parent_uuid> list    # find agent-owned related work
+```
+
+Create agent-owned subtasks or related tasks only for independently tracked
+work or durable context. Link them with `discovered_from:<parent_uuid>`, even
+when the parent has no `+agent` tag. Keep agent annotations and handoff state
+on those tasks; do not duplicate the Jira ticket just to store notes. Use
+`depends` only for actual blockers, not to represent a parent-child relation.
+
 ## Anti-pattern: pre-decomposing one deliverable
 
 Do not shatter a single deliverable into a tree of taskagent subtasks with
 implementation specs in the annotations. That structure is not read across
-sessions, adds no durable memory, and ends up deleted. Keep one task per
-deliverable; put the steps in TodoWrite and the spec/wiring in the plan file.
+sessions, adds no durable memory, and ends up deleted. Use the existing imported
+task for a Jira deliverable; otherwise keep one task per deliverable. Put the
+steps in TodoWrite and the spec/wiring in the plan file.
 Reserve annotations for durable `LEARNING` / `MISALIGNMENT` and handoff state.
 
 If you are about to create more than a couple of tasks for work that completes
@@ -70,8 +92,8 @@ anywhere, no `cd` needed.
 Every task the agent creates is **automatically tagged `+agent`** by an on-add
 hook. The agent may only modify/done/delete/annotate `+agent` tasks; modifying a
 human task is rejected at the taskwarrior layer. The `+agent` tag is **sticky**.
-Default views (`list`, `ready`, `next`) are filtered to `+agent`. To read a
-human task, use its UUID directly:
+Default views (`list`, `ready`, `next`) are filtered to `+agent`. Use `agentinfo`
+with explicit filters to find human or imported tasks, or read a UUID directly:
 ```bash
 taskagent <uuid> info          # reads any task, including human tasks
 taskagent <uuid> agentinfo     # same, minimal format
@@ -91,7 +113,8 @@ When creating tasks, capture the UUID from the output for future references.
 
 ## Status
 
-Keep status current so the human's `taskagent +ACTIVE list` reflects reality:
+Keep status current for agent-owned tasks so the human's
+`taskagent +ACTIVE list` reflects reality. For imported tickets, use Jira.
 ```bash
 taskagent <uuid> start   # began this deliverable
 taskagent <uuid> stop    # paused it
@@ -134,7 +157,9 @@ COMPLETED: <deliverables>  IN PROGRESS: <state + next step>  BLOCKERS: <…>  KE
 
 1. `taskagent ready` — unblocked work.
 2. `taskagent +ACTIVE list` — anything left active.
-3. For active/relevant work: `taskagent <uuid> agentinfo` (or `info`).
+3. For Jira work: `taskagent jiraid.is:<ticket-ID> agentinfo` — find the imported
+   parent, then `taskagent discovered_from:<parent_uuid> list` for related work.
+   For active/relevant tasks: `taskagent <uuid> agentinfo` (or `info`).
 4. If the project is unclear, ask; then check `~/org/projects/<project>.md`
    `## Agent` section for `taskagent project` and `plan file`.
 5. Read the plan file if it exists.
@@ -177,9 +202,10 @@ taskagent project:<name> list
 
 ## Completion Review (per deliverable, not per micro-task)
 
-Run one review per deliverable-sized task (the PR/ticket) before
+For agent-owned tasks, run one review per deliverable-sized task before
 `taskagent <uuid> done`. A separate review for every small sub-item is not
-required — review the thing that ships.
+required — review the thing that ships. Imported Jira tasks are completed
+through Jira and refreshed by Bugwarrior, not with `taskagent done`.
 
 For externally-tracked work (Jira/GitHub):
 1. **Before PR/merge**: ask the user to run `/peerreview <ticket-ID|PR-number>`

@@ -1,0 +1,31 @@
+#!/bin/bash
+set -euo pipefail
+
+pr_url=$(caeml -j -O -H From,Message-ID | jq -er '
+	select((.headers.from // []) | any(endswith("<notifications@github.com>")))
+	| (.headers["message-id"] // "")
+	| capture("^(?<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/(?<num>[1-9][0-9]*)(/[^[:space:]<>]+)?@github\\.com$")
+	| "https://github.com/\(.repo)/pull/\(.num)"
+') || { printf 'Not a GitHub PR notification email.\n' >&2; exit 1; }
+
+for i in 1 2 3 4 5; do
+	pr=$(gh pr view "$pr_url" --json title,state,isDraft,mergeStateStatus,headRefOid </dev/null)
+	jq -e '.state == "OPEN" and .isDraft == false and .mergeStateStatus == "UNKNOWN"' <<< "$pr" >/dev/null || break
+	(( i < 5 )) && sleep 1
+done
+if ! jq -e '.state == "OPEN" and .isDraft == false and (.mergeStateStatus == "CLEAN" or .mergeStateStatus == "HAS_HOOKS")' <<< "$pr" >/dev/null; then
+	printf 'PR is not ready: %s\n' "$(jq -c '{state,isDraft,mergeStateStatus}' <<< "$pr")" >&2
+	exit 1
+fi
+
+exec </dev/tty
+head_sha=$(jq -er '.headRefOid' <<< "$pr")
+printf '%s\n%s\nMerge/queue this PR? [y/N] ' "$(jq -r '.title' <<< "$pr")" "$pr_url"
+IFS= read -r answer
+if [[ $answer != [yY] && $answer != [yY][eE][sS] ]]; then
+	printf 'Cancelled.\n'
+	exit 0
+fi
+
+gh pr merge "$pr_url" --match-head-commit "$head_sha"
+printf 'Done: %s\n' "$pr_url"

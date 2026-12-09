@@ -1,0 +1,109 @@
+#!/bin/bash
+set -euo pipefail
+
+export HELPER="$(dirname "$0")/pr-merge"
+tmp=$(mktemp -d)
+export EMAIL_FILE="$tmp/email" MERGE_LOG="$tmp/merge" VIEW_COUNT="$tmp/views"
+trap 'rm -f "$EMAIL_FILE" "$MERGE_LOG" "$VIEW_COUNT"; rmdir "$tmp"' EXIT
+url=https://github.com/example/repo/pull/42
+sha=0123456789abcdef0123456789abcdef01234567
+export PR_JSON='{"title":"Example PR","state":"OPEN","isDraft":false,"mergeStateStatus":"CLEAN","headRefOid":"0123456789abcdef0123456789abcdef01234567"}'
+
+sleep() { :; }
+export -f sleep
+
+gh() {
+	case "$1 $2" in
+		'pr view')
+			[[ $3 == https://github.com/example/repo/pull/42 ]] || return 2
+			[[ $4 == --json && $5 == title,state,isDraft,mergeStateStatus,headRefOid && $# == 5 ]] || return 2
+			if [[ -n ${PR_JSON_THEN:-} ]]; then
+				local n=$(( $(cat "$VIEW_COUNT" 2>/dev/null || echo 0) + 1 ))
+				printf '%s\n' "$n" > "$VIEW_COUNT"
+				if (( n > 1 )); then
+					printf '%s\n' "$PR_JSON_THEN"
+					return 0
+				fi
+			fi
+			printf '%s\n' "$PR_JSON"
+			;;
+		'pr merge')
+			[[ $3 == https://github.com/example/repo/pull/42 && $4 == --match-head-commit ]] || return 2
+			[[ $5 == 0123456789abcdef0123456789abcdef01234567 && $# == 5 ]] || return 2
+			[[ -t 0 ]] || return 2
+			printf '%s\n' "$*" > "$MERGE_LOG"
+			return "${MERGE_EXIT:-0}"
+			;;
+		*) return 2 ;;
+	esac
+}
+export -f gh
+
+email() {
+	printf 'From: Reviewer <notifications@github.com>\nMessage-ID: <%s>\nContent-Type: text/plain; charset=UTF-8\n\nUnrelated link: https://github.com/other/repo/pull/99\n' "${1:-example/repo/pull/42/review/123@github.com}" > "$EMAIL_FILE"
+}
+
+reject() {
+	local output
+	if output=$("$HELPER" < "$EMAIL_FILE" 2>&1); then
+		printf 'Expected rejection: %s\n' "$1" >&2
+		exit 1
+	fi
+	[[ $output == *"$1"* && ! -e $MERGE_LOG ]]
+}
+
+confirm() {
+	export ANSWER=$1 EXPECT_OUT=${2:-}
+	expect <<'EOF'
+set timeout 5
+log_user 0
+spawn bash -c {exec "$HELPER" < "$EMAIL_FILE"}
+expect {
+    -exact {Merge/queue this PR? [y/N] } { send -- "$env(ANSWER)\r" }
+    eof { error "Helper exited before confirmation" }
+    timeout { error "No confirmation prompt" }
+}
+if {$env(EXPECT_OUT) ne ""} {
+    expect {
+        -exact $env(EXPECT_OUT) {}
+        eof { error "Missing expected output: $env(EXPECT_OUT)" }
+        timeout { error "Timed out waiting for: $env(EXPECT_OUT)" }
+    }
+}
+expect eof
+exit [lindex [wait] 3]
+EOF
+}
+
+email example/repo/issues/42@github.com
+reject 'Not a GitHub PR notification email'
+printf 'From: Someone <sender@example.com>\nMessage-ID: <example/repo/pull/42@github.com>\n\n' > "$EMAIL_FILE"
+reject 'Not a GitHub PR notification email'
+
+email
+ready=$PR_JSON
+for status in BLOCKED UNKNOWN DIRTY BEHIND UNSTABLE; do
+	export PR_JSON="$(jq -c --arg status "$status" '.mergeStateStatus = $status' <<< "$ready")"
+	reject 'PR is not ready'
+done
+export PR_JSON="$(jq -c '.isDraft = true' <<< "$ready")"
+reject 'PR is not ready'
+export PR_JSON="$(jq -c '.state = "CLOSED"' <<< "$ready")"
+reject 'PR is not ready'
+
+export PR_JSON="$(jq -c '.mergeStateStatus = "UNKNOWN"' <<< "$ready")"
+export PR_JSON_THEN=$ready
+confirm n
+[[ $(< "$VIEW_COUNT") == 2 && ! -e $MERGE_LOG ]]
+unset PR_JSON_THEN
+export PR_JSON=$ready
+confirm n 'Cancelled.'
+[[ ! -e $MERGE_LOG ]]
+confirm yes "Done: $url"
+[[ $(< "$MERGE_LOG") == "pr merge $url --match-head-commit $sha" ]]
+rm -f "$MERGE_LOG"
+confirm y "Done: $url"
+[[ $(< "$MERGE_LOG") == "pr merge $url --match-head-commit $sha" ]]
+export MERGE_EXIT=7
+if confirm y; then exit 1; else [[ $? == 7 ]]; fi
+printf 'pr-merge checks passed.\n'

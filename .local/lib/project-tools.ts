@@ -86,13 +86,17 @@ export function tmux(socket: string | undefined, args: string[]) {
   return run("tmux", [...(socket ? ["-S", socket] : ["-L", "default"]), ...args])
 }
 
-export function worktree(directory: string) {
-  const real = realpathSync(directory)
-  if (!statSync(real).isDirectory()) throw new Error(`Not a directory: ${directory}`)
+function runGit(directory: string, args: string[]) {
   const env = { ...process.env }
   delete env.GIT_DIR
   delete env.GIT_WORK_TREE
-  try { return realpathSync(run("git", ["rev-parse", "--show-toplevel"], { cwd: real, env })) }
+  return run("git", args, { cwd: directory, env })
+}
+
+export function worktree(directory: string) {
+  const real = realpathSync(directory)
+  if (!statSync(real).isDirectory()) throw new Error(`Not a directory: ${directory}`)
+  try { return realpathSync(runGit(real, ["rev-parse", "--show-toplevel"])) }
   catch { return real }
 }
 
@@ -516,6 +520,10 @@ export function show(socket: string | undefined, kind: Kind, directory: string, 
   let pendingIdentity: string | null = null
   if (kind === "tuicr") {
     args = ["tuicr", "--working-tree"]
+    try {
+      const status = runGit(root, ["--no-optional-locks", "status", "--porcelain=v1", "--untracked-files=normal"])
+      if (!status) args = ["tuicr"]
+    } catch {}
   } else if (kind === "nvim") {
     args = ["nvim"]
   } else {

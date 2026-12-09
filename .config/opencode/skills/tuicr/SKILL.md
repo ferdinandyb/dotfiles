@@ -11,7 +11,8 @@ these tools discover active sessions via tuicr's native `active_sessions.json`
 and `tuicr review list --repo <worktree>`, independent of window names or hooks.
 
 - `project.review({directory?})`: focuses an existing tuicr pane for the
-  worktree or opens a full-screen `tuicr --working-tree` window in tmux.
+  worktree or opens a full-screen review in tmux. A clean Git worktree opens
+  the commit picker; a worktree with edits opens the uncommitted diff.
 - `project.review_comments({directory?})`: reads comments from the active
   review (or the most recent associated review after tuicr closes) and returns
   its `session_file`, `slug`, `kind`, `active`, and `comments`.

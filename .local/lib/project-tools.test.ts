@@ -17,6 +17,7 @@ import {
   resolve,
   resolveReview,
   setQuickfix,
+  show,
   syncWorktreeTitles,
   tmux,
   worktree,
@@ -355,6 +356,35 @@ test("isolated tmux: editor handoff, pinned cross-repo opens, tie-break, title p
     expect(afterClose.active).toBe(false)
     expect(comments(afterClose.session_file).some(c => c.content === "hookless feedback")).toBe(true)
     expect(comments(path.join(temp, "deleted-empty.json"))).toEqual([])
+
+    // The moved OpenCode pane still has cwd a; reviews should launch in its linked worktree.
+    for (const [name, value] of Object.entries({ HOME: temp, XDG_CONFIG_HOME: config, XDG_DATA_HOME: xdgData })) {
+      tmux(socket, ["set-environment", "-t", "tools", name, value])
+    }
+    const reviewWorktree = path.join(temp, "review-worktree")
+    git(["worktree", "add", "--quiet", "-b", "review-worktree", reviewWorktree, "HEAD"], a)
+    writeFileSync(path.join(reviewWorktree, "committed.txt"), "committed\n")
+    git(["add", "--", "committed.txt"], reviewWorktree)
+    git(["-c", "user.name=Project tools test", "-c", "user.email=project-tools@example.invalid", "commit", "-qm", "moved worktree commit"], reviewWorktree)
+    publish(socket, ocSameSession, "opencode", {
+      pid: process.pid, serverPID: 123, worktree: reviewWorktree, directory: reviewWorktree,
+      sessionID: "ses_same", rootSessionID: "ses_same",
+    })
+    const reviewDirectory = directoryForPane(socket, ocSameSession)
+    expect(reviewDirectory).toBe(reviewWorktree)
+    const clean = show(socket, "tuicr", reviewDirectory, ocSameSession, { shouldFocus: false })
+    const startCommand = (pane: string) => tmux(socket, ["display-message", "-p", "-t", pane, "#{pane_start_command}"])
+    const capture = (pane: string) => tmux(socket, ["capture-pane", "-p", "-t", pane])
+    expect(startCommand(clean.pane)).not.toContain("--working-tree")
+    await wait(() => capture(clean.pane).includes("moved worktree commit") || undefined)
+    tmux(socket, ["send-keys", "-t", clean.pane, "Enter"])
+    await wait(() => capture(clean.pane).includes("committed.txt") || undefined)
+    tmux(socket, ["kill-pane", "-t", clean.pane])
+
+    writeFileSync(path.join(reviewWorktree, "draft.txt"), "uncommitted\n")
+    const dirty = show(socket, "tuicr", reviewDirectory, ocSameSession, { shouldFocus: false })
+    expect(startCommand(dirty.pane)).toContain("--working-tree")
+    await wait(() => capture(dirty.pane).includes("draft.txt") || undefined)
   } finally {
     process.env.HOME = origHome
     if (origXdgData === undefined) delete process.env.XDG_DATA_HOME

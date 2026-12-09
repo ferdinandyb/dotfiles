@@ -71,7 +71,7 @@ keybind = ctrl+shift+Backquote=reset_font_size
 ## copy/paste
 keybind = ctrl+shift+a=select_all
 keybind = ctrl+shift+c=copy_to_clipboard
-keybind = ctrl+shift+j=write_scrollback_file:paste
+keybind = ctrl+shift+w=write_scrollback_file:paste
 keybind = super+shift+j=write_screen_file:paste
 keybind = shift+insert=paste_from_selection
 keybind = ctrl+shift+v=paste_from_clipboard

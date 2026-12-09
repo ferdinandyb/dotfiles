@@ -46,3 +46,6 @@ outgoing-cred-cmd="mailctl access priestoferis"
 from=Bence Ferdinandy <priestoferis@gmail.com>
 signature-file=~/.config/emailconfiguration/priestoferis_signature.txt
 folder-map=~/.config/aerc/imap-folder-map-priestoferis.conf
+{% if yadm.os == "Darwin" %}
+{% include "accounts.local.conf" %}
+{% endif %}

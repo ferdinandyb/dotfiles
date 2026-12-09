@@ -1,0 +1,10 @@
+msglist_unread.fg = default
+msglist_*.selected.fg = default
+msglist_marked.selected.fg = black
+
+[user]
+gh_merged.fg = #BD93F9
+gh_approved.fg = #50FA7B
+gh_red.fg = #FF5555
+gh_reopened.fg = #8BE9FD
+gh_review_requested.fg = #F1FA8C

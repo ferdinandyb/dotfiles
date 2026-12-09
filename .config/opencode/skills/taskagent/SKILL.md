@@ -167,10 +167,12 @@ COMPLETED: <deliverables>  IN PROGRESS: <state + next step>  BLOCKERS: <…>  KE
 
 ## Core Operations
 
-> Run basic ops (add, annotate, modify, start, stop, list, info) directly — no
-> subagent. For completion review run `@reviewer-1` + `@reviewer-2`
-> in parallel, then `@review-merger` (see Completion Review below); use
-> `@taskagent-reader` for complex queries. For code review, ask the user to run `/peerreview`.
+> Run all taskagent operations directly — no query subagent. For larger queries,
+> use `taskagent ... export | jq ...` to return only the needed fields. Resolve
+> full and partial UUIDs when following `discovered_from` links. For completion
+> review run `@reviewer-1` + `@reviewer-2` in parallel, then
+> `@review-merger` (see Completion Review below). For code review, ask the user
+> to run `/peerreview`.
 
 ```bash
 taskagent ready                         # unblocked tasks

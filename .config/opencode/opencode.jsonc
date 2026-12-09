@@ -233,10 +233,6 @@
         "skill": "allow",
       },
     },
-    "taskagent-reader": {
-      "model": "google-vertex/gemini-3.5-flash-lite",
-      "variant": "low",
-    },
     // Hidden non-interactive agent for shell `ask`, scripts, and Neovim `opencode_inline`.
     "oneshot": {
       "mode": "primary",

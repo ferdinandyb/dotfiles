@@ -33,17 +33,18 @@ From the conversation history, identify and summarize:
 
 If taskagent was used during this session:
 
-a) Use the `subagent` tool to launch `taskagent-reader`, description `Read handoff task state`, to retrieve task state and any recorded learnings/misalignments:
-```
-@taskagent-reader Retrieve session summary for handoff.
-- Project: <project name if known>
-- Focus on: tasks modified this session, any LEARNING/MISALIGNMENT annotations
-- Return: task progress summary, recorded learnings, recorded misalignments
-```
-
-b) Checkpoint any active tasks:
+a) Load the taskagent skill and read relevant tasks directly. Use UUIDs from
+this session, or find tasks modified today (filter by project when known):
 ```bash
-taskagent <id> annotate "HANDOFF: <current state>. NEXT: <next step>."
+taskagent +agent modified:today agentinfo
+taskagent <uuid> info
+```
+Extract task progress and recorded LEARNING/MISALIGNMENT notes. Distinguish
+this session's changes from other work done today.
+
+b) Checkpoint active agent-owned tasks when state must survive:
+```bash
+taskagent <uuid> annotate "HANDOFF: <current state>. NEXT: <next step>."
 ```
 
 ### 4. Write to Plan File

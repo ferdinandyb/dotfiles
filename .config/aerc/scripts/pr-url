@@ -1,0 +1,9 @@
+#!/bin/bash
+set -euo pipefail
+
+caeml -j -O -H From,Message-ID | jq -er '
+	select((.headers.from // []) | any(endswith("<notifications@github.com>")))
+	| (.headers["message-id"] // "")
+	| capture("^(?<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/(?<num>[1-9][0-9]*)(/[^[:space:]<>]+)?@github\\.com$")
+	| "https://github.com/\(.repo)/pull/\(.num)"
+' || { printf 'Not a GitHub PR notification email.\n' >&2; exit 1; }

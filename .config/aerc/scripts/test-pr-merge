@@ -4,7 +4,7 @@ set -euo pipefail
 export HELPER="$(dirname "$0")/pr-merge"
 tmp=$(mktemp -d)
 export EMAIL_FILE="$tmp/email" MERGE_LOG="$tmp/merge" VIEW_COUNT="$tmp/views"
-trap 'rm -f "$EMAIL_FILE" "$MERGE_LOG" "$VIEW_COUNT"; rmdir "$tmp"' EXIT
+trap 'rm -f "$EMAIL_FILE" "$MERGE_LOG" "$VIEW_COUNT" "$tmp/tuicr"; rmdir "$tmp"' EXIT
 url=https://github.com/example/repo/pull/42
 sha=0123456789abcdef0123456789abcdef01234567
 export PR_JSON='{"title":"Example PR","state":"OPEN","isDraft":false,"mergeStateStatus":"CLEAN","headRefOid":"0123456789abcdef0123456789abcdef01234567"}'
@@ -106,4 +106,20 @@ confirm y "Done: $url"
 [[ $(< "$MERGE_LOG") == "pr merge $url --match-head-commit $sha" ]]
 export MERGE_EXIT=7
 if confirm y; then exit 1; else [[ $? == 7 ]]; fi
-printf 'pr-merge checks passed.\n'
+
+printf '%s\n' '#!/bin/sh' 'test -t 0 || exit 2' 'test "$#" -eq 2 || exit 2' \
+	'printf "Review: %s %s\n" "$1" "$2"' > "$tmp/tuicr"
+chmod +x "$tmp/tuicr"
+PATH="$tmp:$PATH" REVIEW_HELPER="$(dirname "$0")/pr-review" expect <<'EOF'
+set timeout 5
+log_user 0
+spawn bash -c {exec "$REVIEW_HELPER" < "$EMAIL_FILE"}
+expect {
+    -exact {Review: pr https://github.com/example/repo/pull/42} {}
+    eof { error "Review did not open the expected PR in a terminal: $expect_out(buffer)" }
+    timeout { error "Timed out opening review" }
+}
+expect eof
+exit [lindex [wait] 3]
+EOF
+printf 'PR notification checks passed.\n'

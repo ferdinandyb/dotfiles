@@ -1,0 +1,5 @@
+#!/bin/bash
+set -euo pipefail
+
+pr_url=$("$(dirname "$0")/pr-url")
+exec tuicr pr "$pr_url" </dev/tty

@@ -1,12 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-pr_url=$(caeml -j -O -H From,Message-ID | jq -er '
-	select((.headers.from // []) | any(endswith("<notifications@github.com>")))
-	| (.headers["message-id"] // "")
-	| capture("^(?<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/(?<num>[1-9][0-9]*)(/[^[:space:]<>]+)?@github\\.com$")
-	| "https://github.com/\(.repo)/pull/\(.num)"
-') || { printf 'Not a GitHub PR notification email.\n' >&2; exit 1; }
+pr_url=$("$(dirname "$0")/pr-url")
 
 for i in 1 2 3 4 5; do
 	pr=$(gh pr view "$pr_url" --json title,state,isDraft,mergeStateStatus,headRefOid </dev/null)

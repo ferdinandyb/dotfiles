@@ -18,7 +18,11 @@
 
 encryption:
   tag: GPG
+{% if yadm.os == "Darwin" %}
+  contents: 045692222E3E60E8
+{% else %}
   contents: 79768ABA7C3D9B56
+{% endif %}
 
 ## Builtin service providers
 ## - google

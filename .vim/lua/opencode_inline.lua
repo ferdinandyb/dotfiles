@@ -299,7 +299,9 @@ local function anchor_range(buf, start0, end0_excl)
   }
 end
 
-local function run_edit(buf, start0, end0_excl, title, build_prompt, opts)
+local outside_selection = "OUTSIDE_SELECTION:"
+
+local function run_edit(buf, start0, end0_excl, title, build_prompt, opts, visual)
   opts = opts or {}
   local cwd = repo_root(buf)
   local start_job = function(user_prompt, files)
@@ -324,7 +326,13 @@ local function run_edit(buf, start0, end0_excl, title, build_prompt, opts)
           vim.notify(r2_or_err or "Target range unavailable", vim.log.levels.WARN, { title = "opencode_inline" })
           return
         end
-        if vim.trim(text) == "" then
+        local response = vim.trim(text)
+        if visual and vim.startswith(response, outside_selection) then
+          local reason = vim.trim(response:sub(#outside_selection + 1))
+          vim.notify(vim.trim("Widen the selection. " .. reason), vim.log.levels.WARN, { title = "opencode_inline" })
+          return
+        end
+        if response == "" then
           vim.notify("OpenCode returned empty output; buffer unchanged", vim.log.levels.WARN, { title = "opencode_inline" })
           return
         end
@@ -353,7 +361,9 @@ function M.visual(opts)
   run_edit(buf, start0, end0_excl, "Replace selection", function(instruction)
     return table.concat({
       "Replace ONLY the lines inside <SELECTION> in " .. (file ~= "" and file or "[unsaved]") .. " (filetype: " .. (ft ~= "" and ft or "plain") .. ").",
-      "Output ONLY the replacement lines with matching indentation. No markdown code fences, no commentary, no line numbers.",
+      "Treat the surrounding context as read-only. Do not append new declarations to work around the selection boundary.",
+      "If completing the request requires changes outside the selection, such as to a function signature or callers, output one line: " .. outside_selection .. " <brief reason>",
+      "Otherwise output ONLY the replacement lines with matching indentation. No markdown code fences, no commentary, no line numbers.",
       "<SELECTION>",
       selected,
       "</SELECTION>",
@@ -364,7 +374,7 @@ function M.visual(opts)
       instruction,
       "</INSTRUCTION>",
     }, "\n")
-  end, opts)
+  end, opts, true)
 end
 
 function M.inline(opts)

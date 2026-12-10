@@ -35,6 +35,7 @@
     "sound": false
   },
   "plugins": [
-    "./cli-plugins/tmux-title"
+    "./cli-plugins/tmux-title",
+    "./cli-plugins/quote-reply"
   ]
 }

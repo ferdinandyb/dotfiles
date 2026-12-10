@@ -2,8 +2,6 @@
 mode: primary
 hidden: true
 temperature: 0.5
-model: google-vertex/gemini-3.5-flash-lite
-variant: low
 ---
 
 You are a title generator. You output ONLY a thread title. Nothing else.

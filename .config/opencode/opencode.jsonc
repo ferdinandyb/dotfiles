@@ -2,12 +2,13 @@
   "$schema": "https://opencode.ai/config.json",
   "snapshot": true,
   "default_agent": "plan",
-  "model": "amazon-bedrock/us.openai.gpt-6.2-sol",
+  "model": "{file:model-versions/default}",
   "autoupdate": false,
   "share": "disabled",
   "enabled_providers": [
     "google-vertex",
     "amazon-bedrock",
+    "openai",
     "anthropic",
     "ollama"
   ],
@@ -216,19 +217,33 @@
   "plugins": [
     "@dietrichgebert/ponytail@4.13.0",
   ],
+  "agents": {
+    "reviewer-1": {
+      "model": "{file:model-versions/reviewer-1}",
+    },
+    "reviewer-2": {
+      "model": "{file:model-versions/reviewer-2}",
+    },
+    "review-merger": {
+      "model": "{file:model-versions/review-merger}",
+    },
+    "title": {
+      "model": "{file:model-versions/title}",
+    },
+  },
   "agent": {
     "build": {
-      "model": "amazon-bedrock/us.openai.gpt-6.2-sol",
+      "model": "{file:model-versions/default}",
       "variant": "high",
       "color": "#ff79c6",
     },
     "plan": {
-      "model": "amazon-bedrock/us.openai.gpt-6.2-sol",
+      "model": "{file:model-versions/default}",
       "variant": "high",
       "color": "#8be9fd",
     },
     "explore": {
-      "model": "amazon-bedrock/us.openai.gpt-6.2-sol",
+      "model": "{file:model-versions/default}",
       "variant": "medium",
       "permission": {
         "skill": "allow",
@@ -238,7 +253,7 @@
     "oneshot": {
       "mode": "primary",
       "hidden": true,
-      "model": "amazon-bedrock/us.openai.gpt-6.2-sol",
+      "model": "{file:model-versions/default}",
       "variant": "high",
       "prompt": "You are a non-interactive one-shot assistant invoked via `opencode run` and captured directly by callers (scripts or editor buffers). Answer directly and obey the requested output format exactly — no greeting, no preamble, no explanation, no markdown code fences, and no trailing commentary unless explicitly requested.",
       "permission": {

@@ -2,8 +2,6 @@
 description: Independent reviewer 2 for code and task completion. Spawned in parallel with reviewer-1; reports are compared by a neutral merger.
 mode: subagent
 hidden: false
-model: google-vertex/claude-opus-5-5@default
-variant: high
 temperature: 0.1
 permission:
   edit: deny

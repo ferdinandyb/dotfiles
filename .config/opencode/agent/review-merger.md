@@ -2,8 +2,6 @@
 description: Neutral review presenter. Receives two independent reviews (reviewer-1 + reviewer-2) and makes them readable side-by-side, surfacing consensus and disagreements. Does not produce a merged verdict — leaves all disagreements for the human to resolve.
 mode: subagent
 hidden: false
-model: amazon-bedrock/us.openai.gpt-6.1-terra
-variant: medium
 temperature: 0.1
 permission:
   read: deny

@@ -2,8 +2,6 @@
 description: Independent reviewer 1 for code and task completion. Spawned in parallel with reviewer-2; reports are compared by a neutral merger.
 mode: subagent
 hidden: false
-model: google-vertex/gemini-4-neon
-variant: high
 temperature: 0.1
 permission:
   edit: deny

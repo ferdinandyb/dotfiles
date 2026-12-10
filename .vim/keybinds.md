@@ -137,8 +137,8 @@ Citations *(bibtexcite)*: `<leader>nc` inserts a citation (LaTeX and Markdown
 buffers do the right thing automatically).
 
 `gitcommit`/`mail` buffers: `<leader>it` inserts trailers (commit or email,
-picked via fzf). `mail` only: `<leader>ii` jumps past the quoted reply and
-starts typing.
+picked via fzf). In mail and Markdown, `qi` opens a line for a reply below the
+cursor, with a blank line on each side.
 
 ## Yank & paste
 

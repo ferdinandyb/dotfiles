@@ -13,7 +13,7 @@ augroup END " }
 " let b:auto_save = 1
 " let b:auto_save_events = ["InsertLeave", "TextChanged"]
 
-nmap <buffer> <leader>ii 3]<space>jji
+nmap <buffer> qi 3]<Space>2ji
 nmap <buffer> <leader>s }o
 
 

@@ -1,4 +1,5 @@
 nnoremap <buffer><silent> gf :call myfunctions#md_gf()<CR>
+nmap <buffer> qi 3]<Space>2ji
 setlocal conceallevel=2
 call myfunctions#prose_format_setup()
 

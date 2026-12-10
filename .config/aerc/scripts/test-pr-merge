@@ -7,35 +7,53 @@ export EMAIL_FILE="$tmp/email" MERGE_LOG="$tmp/merge" VIEW_COUNT="$tmp/views"
 trap 'rm -f "$EMAIL_FILE" "$MERGE_LOG" "$VIEW_COUNT" "$tmp/tuicr"; rmdir "$tmp"' EXIT
 url=https://github.com/example/repo/pull/42
 sha=0123456789abcdef0123456789abcdef01234567
-export PR_JSON='{"title":"Example PR","state":"OPEN","isDraft":false,"mergeStateStatus":"CLEAN","headRefOid":"0123456789abcdef0123456789abcdef01234567"}'
+export PR_JSON='{
+	"id":"PR_example", "title":"Example PR", "state":"OPEN", "isDraft":false,
+	"mergeStateStatus":"CLEAN", "headRefOid":"0123456789abcdef0123456789abcdef01234567",
+	"isMergeQueueEnabled":true, "isInMergeQueue":false,
+	"repository":{"viewerDefaultMergeMethod":"SQUASH"}
+}'
 
 sleep() { :; }
 export -f sleep
 
 gh() {
 	case "$1 $2" in
-		'pr view')
-			[[ $3 == https://github.com/example/repo/pull/42 ]] || return 2
-			[[ $4 == --json && $5 == title,state,isDraft,mergeStateStatus,headRefOid && $# == 5 ]] || return 2
-			if [[ -n ${PR_JSON_THEN:-} ]]; then
-				local n=$(( $(cat "$VIEW_COUNT" 2>/dev/null || echo 0) + 1 ))
-				printf '%s\n' "$n" > "$VIEW_COUNT"
-				if (( n > 1 )); then
-					printf '%s\n' "$PR_JSON_THEN"
-					return 0
+		'api graphql')
+			[[ $3 == --hostname && $4 == github.com ]] || return 2
+			if [[ $5 == --silent ]]; then
+				[[ $# == 11 && $6 == -f && $7 == id=PR_example && $8 == -f &&
+					$9 == head=0123456789abcdef0123456789abcdef01234567 &&
+					${10} == -f && ${11} == query=*enqueuePullRequest* &&
+					${11} == *'pullRequestId: $id'* && ${11} == *'expectedHeadOid: $head'* ]] || return 2
+			else
+				[[ $# == 10 && $5 == -f && $6 == url=https://github.com/example/repo/pull/42 &&
+					$7 == -f && $8 == query=* && $9 == --jq && ${10} == .data.resource ]] || return 2
+				local field
+				for field in id title state isDraft mergeStateStatus headRefOid isMergeQueueEnabled isInMergeQueue viewerDefaultMergeMethod; do
+					[[ $8 == *"$field"* ]] || return 2
+				done
+				if [[ -n ${PR_JSON_THEN:-} ]]; then
+					local n=$(( $(cat "$VIEW_COUNT" 2>/dev/null || echo 0) + 1 ))
+					printf '%s\n' "$n" > "$VIEW_COUNT"
+					if (( n > 1 )); then
+						printf '%s\n' "$PR_JSON_THEN"
+						return 0
+					fi
 				fi
+				printf '%s\n' "$PR_JSON"
+				return 0
 			fi
-			printf '%s\n' "$PR_JSON"
 			;;
 		'pr merge')
-			[[ $3 == https://github.com/example/repo/pull/42 && $4 == --match-head-commit ]] || return 2
-			[[ $5 == 0123456789abcdef0123456789abcdef01234567 && $# == 5 ]] || return 2
-			[[ -t 0 ]] || return 2
-			printf '%s\n' "$*" > "$MERGE_LOG"
-			return "${MERGE_EXIT:-0}"
+			[[ $# == 6 && $3 == https://github.com/example/repo/pull/42 && $4 == --match-head-commit &&
+				$5 == 0123456789abcdef0123456789abcdef01234567 &&
+				($6 == --merge || $6 == --rebase || $6 == --squash) ]] || return 2
 			;;
 		*) return 2 ;;
 	esac
+	printf '%s\n' "$*" > "$MERGE_LOG"
+	return "${MERGE_EXIT:-0}"
 }
 export -f gh
 
@@ -53,13 +71,13 @@ reject() {
 }
 
 confirm() {
-	export ANSWER=$1 EXPECT_OUT=${2:-}
+	export PROMPT=$1 ANSWER=$2 EXPECT_OUT=${3:-}
 	expect <<'EOF'
 set timeout 5
 log_user 0
 spawn bash -c {exec "$HELPER" < "$EMAIL_FILE"}
 expect {
-    -exact {Merge/queue this PR? [y/N] } { send -- "$env(ANSWER)\r" }
+    -exact "$env(PROMPT) this PR? \[y/N\] " { send -- "$env(ANSWER)\r" }
     eof { error "Helper exited before confirmation" }
     timeout { error "No confirmation prompt" }
 }
@@ -82,6 +100,12 @@ reject 'Not a GitHub PR notification email'
 
 email
 ready=$PR_JSON
+export PR_JSON=''
+reject 'Cannot access PR'
+export PR_JSON='null'
+reject 'Cannot access PR'
+export PR_JSON='{}'
+reject 'Cannot access PR'
 for status in BLOCKED UNKNOWN DIRTY BEHIND UNSTABLE; do
 	export PR_JSON="$(jq -c --arg status "$status" '.mergeStateStatus = $status' <<< "$ready")"
 	reject 'PR is not ready'
@@ -93,19 +117,30 @@ reject 'PR is not ready'
 
 export PR_JSON="$(jq -c '.mergeStateStatus = "UNKNOWN"' <<< "$ready")"
 export PR_JSON_THEN=$ready
-confirm n
+confirm Queue n
 [[ $(< "$VIEW_COUNT") == 2 && ! -e $MERGE_LOG ]]
+export PR_JSON="$(jq -c '.isInMergeQueue = true | .mergeStateStatus = "UNKNOWN"' <<< "$ready")"
+rm -f "$VIEW_COUNT"
+[[ $("$HELPER" < "$EMAIL_FILE") == "Already queued: $url" && $(< "$VIEW_COUNT") == 1 && ! -e $MERGE_LOG ]]
 unset PR_JSON_THEN
 export PR_JSON=$ready
-confirm n 'Cancelled.'
+confirm Queue n 'Cancelled.'
 [[ ! -e $MERGE_LOG ]]
-confirm yes "Done: $url"
-[[ $(< "$MERGE_LOG") == "pr merge $url --match-head-commit $sha" ]]
+confirm Queue yes "Done: $url"
+[[ $(< "$MERGE_LOG") == "api graphql --hostname github.com --silent -f id=PR_example -f head=$sha "* ]]
 rm -f "$MERGE_LOG"
-confirm y "Done: $url"
-[[ $(< "$MERGE_LOG") == "pr merge $url --match-head-commit $sha" ]]
+for spec in 'SQUASH|Squash and merge|--squash' 'MERGE|Merge|--merge' 'REBASE|Rebase and merge|--rebase'; do
+	IFS='|' read -r method prompt flag <<< "$spec"
+	export PR_JSON="$(jq -c --arg method "$method" '.isMergeQueueEnabled = false | .repository.viewerDefaultMergeMethod = $method' <<< "$ready")"
+	confirm "$prompt" y "Done: $url"
+	[[ $(< "$MERGE_LOG") == "pr merge $url --match-head-commit $sha $flag" ]]
+	rm -f "$MERGE_LOG"
+done
+export PR_JSON="$(jq -c '.isMergeQueueEnabled = false | .repository.viewerDefaultMergeMethod = null' <<< "$ready")"
+reject 'GitHub did not report a supported merge method'
+export PR_JSON=$ready
 export MERGE_EXIT=7
-if confirm y; then exit 1; else [[ $? == 7 ]]; fi
+if confirm Queue y; then exit 1; else [[ $? == 7 ]]; fi
 
 printf '%s\n' '#!/bin/sh' 'test -t 0 || exit 2' 'test "$#" -eq 2 || exit 2' \
 	'printf "Review: %s %s\n" "$1" "$2"' > "$tmp/tuicr"

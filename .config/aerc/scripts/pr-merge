@@ -4,23 +4,65 @@ set -euo pipefail
 pr_url=$("$(dirname "$0")/pr-url")
 
 for i in 1 2 3 4 5; do
-	pr=$(gh pr view "$pr_url" --json title,state,isDraft,mergeStateStatus,headRefOid </dev/null)
-	jq -e '.state == "OPEN" and .isDraft == false and .mergeStateStatus == "UNKNOWN"' <<< "$pr" >/dev/null || break
+	pr=$(gh api graphql --hostname github.com -f url="$pr_url" -f query='
+		query($url: URI!) {
+			resource(url: $url) {
+				... on PullRequest {
+					id title state isDraft mergeStateStatus headRefOid
+					isMergeQueueEnabled isInMergeQueue
+					repository { viewerDefaultMergeMethod }
+				}
+			}
+		}' --jq '.data.resource' </dev/null)
+	jq -e '.state == "OPEN" and .isDraft == false and .isInMergeQueue == false and .mergeStateStatus == "UNKNOWN"' <<< "$pr" >/dev/null || break
 	(( i < 5 )) && sleep 1
 done
+if ! jq -e 'type == "object" and (.id | type == "string")' <<< "$pr" >/dev/null; then
+	printf 'Cannot access PR: %s\n' "$pr_url" >&2
+	exit 1
+fi
+if jq -e '.isInMergeQueue' <<< "$pr" >/dev/null; then
+	printf 'Already queued: %s\n' "$pr_url"
+	exit 0
+fi
 if ! jq -e '.state == "OPEN" and .isDraft == false and (.mergeStateStatus == "CLEAN" or .mergeStateStatus == "HAS_HOOKS")' <<< "$pr" >/dev/null; then
 	printf 'PR is not ready: %s\n' "$(jq -c '{state,isDraft,mergeStateStatus}' <<< "$pr")" >&2
 	exit 1
 fi
 
+merge_flag=''
+if jq -e '.isMergeQueueEnabled' <<< "$pr" >/dev/null; then
+	action='Queue'
+else
+	case $(jq -r '.repository.viewerDefaultMergeMethod' <<< "$pr") in
+		MERGE) action='Merge'; merge_flag='--merge' ;;
+		REBASE) action='Rebase and merge'; merge_flag='--rebase' ;;
+		SQUASH) action='Squash and merge'; merge_flag='--squash' ;;
+		*)
+			printf 'GitHub did not report a supported merge method for %s.\n' "$pr_url" >&2
+			exit 1
+			;;
+	esac
+fi
+
 exec </dev/tty
 head_sha=$(jq -er '.headRefOid' <<< "$pr")
-printf '%s\n%s\nMerge/queue this PR? [y/N] ' "$(jq -r '.title' <<< "$pr")" "$pr_url"
+printf '%s\n%s\n%s this PR? [y/N] ' "$(jq -r '.title' <<< "$pr")" "$pr_url" "$action"
 IFS= read -r answer
 if [[ $answer != [yY] && $answer != [yY][eE][sS] ]]; then
 	printf 'Cancelled.\n'
 	exit 0
 fi
 
-gh pr merge "$pr_url" --match-head-commit "$head_sha"
+if [[ -n $merge_flag ]]; then
+	gh pr merge "$pr_url" --match-head-commit "$head_sha" "$merge_flag"
+else
+	pr_id=$(jq -er '.id' <<< "$pr")
+	gh api graphql --hostname github.com --silent -f id="$pr_id" -f head="$head_sha" -f query='
+		mutation($id: ID!, $head: GitObjectID!) {
+			enqueuePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head}) {
+				clientMutationId
+			}
+		}' </dev/null
+fi
 printf 'Done: %s\n' "$pr_url"

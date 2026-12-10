@@ -124,10 +124,12 @@ describe("path guards (edit, read, .git, worktrees, STATE_DIR, symlinks, macOS c
 
 describe("static shell rules (evaluateStatic — always passing rawCommand like production)", () => {
   it.each([
-    "env -i /usr/bin/sudo ls",
-    "env -u HOME sudo ls",
-    "timeout 5 sudo ls",
     "doas ls",
+    "sudo -u root terraform destroy",
+    "sudo -nu root terraform destroy",
+    "sudo sudo terraform destroy",
+    "sudo cat ~/.ssh/id_rsa",
+    "sudo rg -f.env src/",
     "env -u X terraform -chdir=infra apply -auto-approve",
     "git -C /repo add -A",
     "git -p add -A",
@@ -173,6 +175,25 @@ describe("static shell rules (evaluateStatic — always passing rawCommand like 
   })
 
   it.each([
+    "env -i /usr/bin/sudo ls",
+    "env -u HOME sudo ls",
+    "timeout 5 sudo ls",
+    "ansible -b cache -m ping",
+    "ansible cache --become -m ping",
+    "ansible-playbook -vvb maintenance.yml",
+    'sudo rg ".env" /var/log/stream-relay.log',
+  ])("checks %s with the classifier before asking in any role", (cmd) => {
+    expect(evaluateStatic([cmd], { role: "workspace", rawCommand: cmd }).effect).toBe("classify-elevated")
+    expect(evaluateStatic([cmd], { role: "read-only", rawCommand: cmd }).effect).toBe("classify-elevated")
+    expect(evaluateStatic([cmd], { role: "restricted", rawCommand: cmd }).effect).toBe("classify-elevated")
+  })
+
+  it.each(["sudo git push origin main", "sudo tee ~/.config/opencode/opencode.jsonc"])(
+    "keeps the static read-only deny for %s",
+    (cmd) => expect(evaluateStatic([cmd], { role: "read-only", rawCommand: cmd }).effect).toBe("deny"),
+  )
+
+  it.each([
     "git -C /repo push origin main",
     "git -p push origin main",
     "git -c x=1 reset --hard HEAD~1",
@@ -212,6 +233,8 @@ describe("static shell rules (evaluateStatic — always passing rawCommand like 
   })
 
   it.each([
+    "ansible cache -lbastion -m ping",
+    `ansible cache -m command -a 'grep -b timeout config.ini'`,
     "ls > out.txt",
     "cat < input.txt",
     "git status &",
@@ -381,7 +404,14 @@ describe("static shell rules (evaluateStatic — always passing rawCommand like 
     )
 
     expect(evaluateStatic([]).effect).toBe("ask")
-    expect(evaluateStatic(["git status", "sudo true"]).effect).toBe("deny")
+    expect(evaluateStatic(["git status", "sudo true"]).effect).toBe("classify-elevated")
+    expect(evaluateStatic(["sudo true", "git push"], { rawCommand: "sudo true && git push" }).effect).toBe(
+      "classify-elevated",
+    )
+    expect(evaluateStatic(["sudo true"], { missingRawCommand: true }).effect).toBe("deny")
+    expect(evaluateStatic(["sudo true", "echo text"], { rawCommand: "sudo true; { echo text; } > .env" }).effect).toBe(
+      "deny",
+    )
     expect(evaluateStatic(["git status", "git push"]).effect).toBe("ask")
     expect(evaluateStatic(["git status", "pytest"]).effect).toBe("classify")
     expect(agentRole("plan")).toBe("read-only")
@@ -558,6 +588,55 @@ describe("prompt building, context extraction, and evaluator", () => {
     await evaluate(editGit)
     expect(editGit.effect).toBe("deny")
     expect(called).toBe(false)
+  })
+
+  it.each(["sudo systemctl restart stream-relay.service", "ansible cache -b -m ping"])(
+    "asks for %s after a classifier allow, even with an incoming allow",
+    async (command) => {
+      let classified = false
+      const evaluate = createGuardEvaluator({
+        getSession: async () => ({ location: { directory: "/tmp/repo" } }),
+        getContext: async () => [],
+        generateText: async () => {
+          classified = true
+          return { text: '{"effect":"allow","reason":"test"}' }
+        },
+        readPolicy: async () => "policy",
+        audit: noopAudit,
+      })
+      const event = makeEvent({ effect: "allow", resources: [command] })
+      await evaluate(event)
+      expect(event.effect).toBe("ask")
+      expect(classified).toBe(true)
+    },
+  )
+
+  it.each(["build", "plan"])("asks for an elevated read and keeps denials for the %s agent", async (agent) => {
+    let answer = '{"effect":"ask","reason":"read-only status check"}'
+    const evaluate = createGuardEvaluator({
+      getSession: async () => ({ location: { directory: "/tmp/repo" } }),
+      getContext: async () => [],
+      generateText: async () => ({ text: answer }),
+      readPolicy: async () => "policy",
+      audit: noopAudit,
+    })
+    const evaluateElevated = async (command: string) => {
+      const event = makeEvent({ agent: agent as PermissionEvaluation["agent"], resources: [command] })
+      await evaluate(event)
+      return event.effect
+    }
+    expect(await evaluateElevated("sudo systemctl status stream-relay.service")).toBe("ask")
+
+    answer = '{"effect":"allow","reason":"read-only status check"}'
+    expect(await evaluateElevated("sudo systemctl status stream-relay.service")).toBe("ask")
+
+    answer = '{"effect":"deny","reason":"discloses environment variables"}'
+    for (let attempt = 0; attempt < 3; attempt++) {
+      expect(await evaluateElevated("sudo printenv")).toBe("deny")
+    }
+
+    answer = "invalid response"
+    expect(await evaluateElevated("ansible cache -b -m ping")).toBe("deny")
   })
 
   it("blocks workdir bypasses into config/state/.git/secret dirs and fails closed when raw command is missing", async () => {

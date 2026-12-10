@@ -8,7 +8,7 @@ import path from "node:path"
 
 type Effect = "allow" | "ask" | "deny"
 export type AgentRole = "read-only" | "workspace" | "restricted"
-export type StaticVerdict = { effect: Effect | "classify"; reason: string }
+export type StaticVerdict = { effect: Effect | "classify" | "classify-elevated"; reason: string }
 export type ClassifierDecision = { effect: Effect; reason: string }
 export type ShellInvocation = { command?: string; workdir?: string }
 
@@ -396,6 +396,10 @@ const BINARY_VALUE_FLAGS: Record<string, ReadonlySet<string>> = {
   gh: new Set(["-R", "--repo", "--hostname"]),
   gcli: new Set(["-t", "--type", "-a", "--account", "-o", "--owner", "-r", "--repo"]),
   databricks: new Set(["-p", "--profile", "-t", "--target", "--host", "--config-file"]),
+  sudo: new Set([
+    "-C", "--close-from", "-D", "--chdir", "-g", "--group", "-h", "--host", "-p", "--prompt", "-R", "--chroot",
+    "-r", "--role", "-t", "--type", "-T", "--command-timeout", "-u", "--user", "-U", "--other-user",
+  ]),
 }
 
 function stripLeadingBinaryOpts(tokens: readonly string[]): string[] {
@@ -410,7 +414,11 @@ function stripLeadingBinaryOpts(tokens: readonly string[]): string[] {
       i++
       break
     }
-    i += valueFlags.has(flag) ? 2 : 1
+    const bundledValueFlag = bin === "sudo" && /^-[A-Za-z]{2,}$/.test(flag)
+      ? [...flag.slice(1)].findIndex((letter) => valueFlags.has(`-${letter}`))
+      : -1
+    const takesNextArg = valueFlags.has(flag) || (bundledValueFlag >= 0 && bundledValueFlag === flag.length - 2)
+    i += takesNextArg ? 2 : 1
   }
   return [bin, ...tokens.slice(i)]
 }
@@ -797,14 +805,22 @@ function isFastPathSafe(resource: string, cwd: string, tokens: readonly string[]
 function classifySingleStatic(resource: string, role: AgentRole, cwd: string, inProtectedDir: boolean): StaticVerdict {
   const trimmed = resource.trim()
   const norm = dequote(trimmed)
-  const rawTokens = tokenizeShell(trimmed)
-  const unwrapped = unwrapCommandTokens(rawTokens)
+  const outer = unwrapCommandTokens(tokenizeShell(trimmed))
+  let unwrapped = outer
+  const sudo = unwrapped[0] === "sudo"
+  const sudoPaths: string[] = []
+  while (unwrapped[0] === "sudo") {
+    const command = stripLeadingBinaryOpts(unwrapped)
+    const optionsEnd = unwrapped.length - command.length + 1
+    sudoPaths.push(...argPathTokens(unwrapped.slice(0, optionsEnd)))
+    unwrapped = unwrapCommandTokens(command.slice(1))
+  }
   const normalized = stripLeadingBinaryOpts(unwrapped)
   const bin = normalized[0] ?? ""
   const normCmd = normalized.join(" ")
   const isReadOnlyRole = role !== "workspace"
 
-  if (bin === "sudo" || bin === "doas") return { effect: "deny", reason: "privilege escalation is denied" }
+  if (bin === "doas") return { effect: "deny", reason: "privilege escalation is denied" }
   if (bin === "terraform" && unwrapped.slice(1).some((t) => t === "apply" || t === "destroy")) {
     return { effect: "deny", reason: "terraform apply/destroy is denied" }
   }
@@ -817,18 +833,20 @@ function classifySingleStatic(resource: string, role: AgentRole, cwd: string, in
     return { effect: "deny", reason: "use taskagent instead of task" }
   }
 
-  const isGitCmd = bin === "git" || bin === "yadm"
+  const isGitCmd = !sudo && (bin === "git" || bin === "yadm")
   const isPatternSearchCmd = bin === "rg" || bin === "ug" || bin === "grep" || bin === "egrep" || bin === "fgrep"
   const hasUploadFlag =
     FILE_UPLOAD_FLAG_RE.test(norm) || ((bin === "gh" || bin === "gcli" || bin === "curl") && /(?:^|\s)-[A-Za-z]*F/.test(norm))
   const hasNoIndex = isGitCmd && /(?:^|\s)--no-index(?:\s|$)/.test(norm)
-  const isTextOrSearchExempt = TEXT_OR_SEARCH_EXEMPT_RE.test(normCmd) && !hasUploadFlag && !hasNoIndex
+  const isTextOrSearchExempt = !sudo && TEXT_OR_SEARCH_EXEMPT_RE.test(normCmd) && !hasUploadFlag && !hasNoIndex
 
   // Unified canonical path check across argument tokens and redirect targets (catches ./, //, symlinks, macOS casing, STATE_DIR).
   const realState = resolveReal(getStateDir())
   const redirects = extractShellRedirectsAndCds(trimmed)
   const scannedArgs = [
-    ...(isPatternSearchCmd ? extractSearchPathArgs(normalized) : argPathTokens(normalized)),
+    ...(isPatternSearchCmd
+      ? [...sudoPaths, ...extractSearchPathArgs(normalized)]
+      : argPathTokens(sudo ? outer : normalized)),
     ...redirects.inputRedirects,
     ...redirects.outputRedirects,
   ]
@@ -854,12 +872,18 @@ function classifySingleStatic(resource: string, role: AgentRole, cwd: string, in
   if (touchesGitPath && !isTextOrSearchExempt) {
     return { effect: "deny", reason: "direct shell access inside .git is denied" }
   }
+  const ansibleBecome =
+    (bin === "ansible" || bin === "ansible-playbook") &&
+    normalized.slice(1).some((arg) => arg === "--become" || /^-[CDJKkov]*b/.test(arg))
+  const privilegedAction = sudo ? "sudo" : ansibleBecome ? "Ansible become" : undefined
+  const approvalEffect = privilegedAction ? "classify-elevated" : "ask"
+  const classificationEffect = privilegedAction ? "classify-elevated" : "classify"
 
   for (const [re, reason] of ALWAYS_ASK_PATTERNS) {
     if (re.test(norm) || re.test(normCmd)) {
       return isReadOnlyRole
         ? { effect: "deny", reason: `${role} agent cannot run: ${reason}` }
-        : { effect: "ask", reason }
+        : { effect: approvalEffect, reason }
     }
   }
 
@@ -869,22 +893,25 @@ function classifySingleStatic(resource: string, role: AgentRole, cwd: string, in
 
   if (touchesProtectedPath) {
     if (touchesDataOrState && readOnlyInspect) {
-      return { effect: "classify", reason: "read of OpenCode data/state directory requires classification" }
+      return { effect: classificationEffect, reason: "read of OpenCode data/state directory requires classification" }
     }
     if (!fastPath && !isTextOrSearchExempt && !safeTest && !readOnlyInspect) {
       return {
-        effect: isReadOnlyRole ? "deny" : "ask",
+        effect: isReadOnlyRole ? "deny" : approvalEffect,
         reason: "command references protected OpenCode config/data/state",
       }
     }
   }
   if (inProtectedDir && !fastPath && !isTextOrSearchExempt && !safeTest) {
-    if (readOnlyInspect) return { effect: "classify", reason: "read inside protected OpenCode directory requires classification" }
+    if (readOnlyInspect) {
+      return { effect: classificationEffect, reason: "read inside protected OpenCode directory requires classification" }
+    }
     return {
-      effect: isReadOnlyRole ? "deny" : "ask",
+      effect: isReadOnlyRole ? "deny" : approvalEffect,
       reason: "command runs inside protected OpenCode config/data/state directory",
     }
   }
+  if (privilegedAction) return { effect: "classify-elevated", reason: `${privilegedAction} requires review and approval` }
   if (touchesSecretPath || touchesGitPath) return { effect: "classify", reason: "command mentions secret or .git path" }
   if (fastPath) return { effect: "allow", reason: "fast-path read-only command" }
   return { effect: "classify", reason: "requires safety classification" }
@@ -905,16 +932,19 @@ export function evaluateStatic(
   const role = options?.role ?? "workspace"
   const cwd = options?.cwd ?? "/tmp/repo"
   const inProtectedDir = options?.inProtectedDir ?? false
+  let elevatedReview: StaticVerdict | undefined
   let pendingAsk: StaticVerdict | undefined
   let needsClassify = false
   for (const resource of resources) {
     const v = classifySingleStatic(resource, role, cwd, inProtectedDir)
     if (v.effect === "deny") return v
+    if (v.effect === "classify-elevated") elevatedReview ??= v
     if (v.effect === "ask") pendingAsk ??= v
     if (v.effect === "classify") needsClassify = true
   }
-  if (pendingAsk) return pendingAsk
-
+  if (elevatedReview && options?.missingRawCommand) {
+    return { effect: "deny", reason: "full elevated shell command unavailable" }
+  }
   // For compound/redirect/cd raw commands, canonically resolve redirect and cd targets (incl. symlinks and XDG_STATE_HOME);
   // plain compound reads/searches (e.g. `rg '\.env' src/ || true`) route to the classifier.
   if (options?.rawCommand && hasUnsafeFastPathSyntax(options.rawCommand, true)) {
@@ -926,13 +956,15 @@ export function evaluateStatic(
     const writeOrCdTargets = [...outputRedirects, ...cdTargets]
     if (writeOrCdTargets.some((t) => isProtectedEditPath(t, cwd))) {
       return {
-        effect: role !== "workspace" ? "deny" : "ask",
+        effect: role !== "workspace" ? "deny" : elevatedReview ? "classify-elevated" : "ask",
         reason: "compound shell command targets protected OpenCode config/data/state",
       }
     }
-    return { effect: "classify", reason: "raw shell command requires safety classification" }
+    return elevatedReview ?? pendingAsk ?? { effect: "classify", reason: "raw shell command requires safety classification" }
   }
 
+  if (elevatedReview) return elevatedReview
+  if (pendingAsk) return pendingAsk
   if (needsClassify) return { effect: "classify", reason: "requires safety classification" }
   if (options?.missingRawCommand) return { effect: "classify", reason: "raw shell command unavailable" }
   if (options?.inDataOrStateDir) return { effect: "classify", reason: "command runs inside OpenCode data/state directory" }
@@ -1301,13 +1333,14 @@ export function createGuardEvaluator(deps: {
       rawCommand: shellCall?.command,
       missingRawCommand: Boolean(callID && !shellCall?.command),
     })
-    if (staticVerdict.effect !== "classify") {
+    if (staticVerdict.effect !== "classify" && staticVerdict.effect !== "classify-elevated") {
       event.effect = staticVerdict.effect
       event.message = `permission-guard: ${staticVerdict.reason}`
       if (staticVerdict.effect !== "deny") consecutiveDenials.delete(event.sessionID)
       await recordAudit(staticVerdict.effect === "allow" ? "fast-path" : "static", { reason: staticVerdict.reason })
       return
     }
+    const elevated = staticVerdict.effect === "classify-elevated"
 
     // Walk up to root session so subagents cannot mint human authorization.
     let walkID: SessionID = event.sessionID
@@ -1327,8 +1360,10 @@ export function createGuardEvaluator(deps: {
     try {
       policy = await readPolicy()
     } catch {
-      event.effect = "ask"
-      event.message = "permission-guard: safety-policy.md unavailable; manual review required"
+      event.effect = elevated ? "deny" : "ask"
+      event.message = elevated
+        ? "permission-guard: safety-policy.md unavailable; cannot review elevated command"
+        : "permission-guard: safety-policy.md unavailable; manual review required"
       await recordAudit("error", { reason: "safety-policy.md unavailable" })
       return
     }
@@ -1398,13 +1433,13 @@ export function createGuardEvaluator(deps: {
 
     if (!decision) {
       consecutiveDenials.delete(event.sessionID)
-      event.effect = "ask"
-      event.message = `permission-guard: ${failure ?? "classifier error"} — manual review required`
+      event.effect = elevated ? "deny" : "ask"
+      event.message = `permission-guard: ${failure ?? "classifier error"} — ${elevated ? "cannot review elevated command" : "manual review required"}`
       await recordAudit("error", { ...usageMeta, reason: failure })
       return
     }
 
-    if (decision.effect === "deny") {
+    if (decision.effect === "deny" && !elevated) {
       if (!consecutiveDenials.has(event.sessionID)) evictOldest(consecutiveDenials)
       const count = (consecutiveDenials.get(event.sessionID) ?? 0) + 1
       if (count >= CIRCUIT_BREAKER_LIMIT) {
@@ -1418,7 +1453,7 @@ export function createGuardEvaluator(deps: {
       }
     } else {
       consecutiveDenials.delete(event.sessionID)
-      event.effect = decision.effect
+      event.effect = elevated && decision.effect === "allow" ? "ask" : decision.effect
       event.message = `permission-guard: ${decision.reason}`
     }
 

@@ -159,7 +159,6 @@
     },
     "bash": {
       "*": "ask",
-      "sudo *": "deny",
       "terraform apply *": "deny",
       "terraform destroy *": "deny",
       "git add -A *": "deny",

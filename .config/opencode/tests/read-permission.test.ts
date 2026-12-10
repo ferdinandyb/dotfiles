@@ -189,7 +189,6 @@ describe("edit allows scratch paths (relative and V2 absolute)", () => {
 
 describe("bash permission: native opencode.jsonc hard-denies and push=ask", () => {
   it.each([
-    "sudo ls",
     "terraform apply -auto-approve",
     "terraform destroy",
     "git add -A",
@@ -201,7 +200,7 @@ describe("bash permission: native opencode.jsonc hard-denies and push=ask", () =
     "task 1 done",
   ])("natively denies %s", (cmd) => expect(evaluateBash(cmd)).toBe("deny"))
 
-  it.each(["git push origin main", "yadm push", "task list", 'taskagent add "Fix undo"', "git add -a"])(
+  it.each(["sudo ls", "git push origin main", "yadm push", "task list", 'taskagent add "Fix undo"', "git add -a"])(
     "keeps %s as ask",
     (cmd) => expect(evaluateBash(cmd)).toBe("ask"),
   )

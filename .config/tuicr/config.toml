@@ -7,6 +7,8 @@ backend = "cli"
 editor = "/Users/bence.ferdinandy/.local/lib/tuicr-editor/nvim"
 wrap = true
 wrap_style = "gutter"
+diff_watch_interval_ms = 1000
+commit_order = "ascending"
 
 comment_types = [
   { id = "issue", color = "red", definition = "must fix before accepting (aka blocker)" },
@@ -15,6 +17,11 @@ comment_types = [
   { id = "note", color = "gray", definition = "low priority / style (aka nitpick)" },
   { id = "praise", color = "green", definition = "optional, non-actionable (aka insight)" },
 ]
+
+[keys.normal]
+"<leader>r" = "reload"
+"<leader>t" = "open-commits"
+"<leader>g" = "open-prs"
 
 [forge]
 comment_type_prefix = false

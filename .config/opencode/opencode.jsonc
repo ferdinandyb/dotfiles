@@ -185,26 +185,6 @@
         },
         "disabled": false,
       },
-      "zoom-mcp": {
-        "type": "remote",
-        "url": "https://mcp.zoom.us/mcp/zoom/streamable",
-        "oauth": {},
-        "disabled": true,
-      },
-      "tmux-mcp": {
-        "type": "local",
-        "command": ["tmux-mcp"],
-        "disabled": true,
-      },
-      "mcp-neovim-server": {
-        "type": "local",
-        "command": ["mcp-neovim-server"],
-        "environment": {
-          "ALLOW_SHELL_COMMANDS": "false",
-          "NVIM_SOCKET_PATH": "./.nvim.sock",
-        },
-        "disabled": true,
-      },
     },
   },
   "plugins": [

@@ -3,7 +3,6 @@
 platform_plugin: auto
 
 renderer:
-    backend: OpenGL
     tile_hashtable_slots: 4096
     tile_cache_count: 4000
     tile_direct_mapping: true
@@ -26,11 +25,26 @@ mouse_block_selection_modifier: Control
 
 on_mouse_select: CopyToClipboard
 
+theme: system
+
+ui_style: native
+
+window_control_style: macos
+
+tab_bar_position: Top
+tab_bar_visibility: Multiple
+
+tab_switch_on_horizontal_wheel: true
+
+hyperlink_hover_tooltip: true
+
+command_palette_recent_count: 5
+
+progress_timeout: 0
+
 images:
     sixel_scrolling: true
     sixel_register_count: 4096
-    max_width: 0
-    max_height: 0
 
 profiles:
     main:
@@ -42,9 +56,9 @@ profiles:
             vertical: 2
         copy_last_mark_range_offset: 0
         initial_working_directory: "~"
-        show_title_bar: true
+        show_title_bar: false
         fullscreen: false
-        maximized: false
+        maximized: true
         wm_class: "contour"
         terminal_id: VT525
         terminal_size:
@@ -59,15 +73,18 @@ profiles:
             position: Hidden
             hide_in_alt_screen: true
 
+        mouse:
+            hide_while_typing: true
+
         permissions:
             change_font: ask
             capture_buffer: ask
             display_host_writable_statusline: deny
 
+        # Contour rasterizes at a 96 DPI baseline (TerminalDisplay::fontDPI), macOS and
+        # ghostty use 72. 10.5 here is the same rendered size as ghostty's font-size 14.
         font:
-            size: 13
-
-            dpi_scale: 1.0
+            size: 10.5
 
             locator: native
 
@@ -81,27 +98,21 @@ profiles:
             strict_spacing: true
 
             regular:
-                family: "CaskaydiaCove Nerd Font"
+                family: "CaskaydiaCove Nerd Font Mono"
                 weight: light
                 slant: normal
                 features: []
 
-            # bold: "CaskaydiaCove Nerd Font Semibold"
-            # italic: "CaskaydiaCove Nerd Font Light Italic"
-            # bold_italic: "CaskaydiaCove Nerd Font Semibold Italic"
+        option_as_alt: true
 
-            emoji: "Noto Emoji Nerd Font Complete Mono"
+        smooth_scrolling: true
+        momentum_scrolling: true
 
-        # bold_is_bright: false
+        hint_scrollback_lines: 1000
 
-        # Terminal cursor display configuration
+        dim_unfocused: 0.05
+
         cursor:
-            # Supported shapes are:
-            #
-            # - block         a filled rectangle
-            # - rectangle     just the outline of a block
-            # - underscore    a line under the text
-            # - bar:          the well known i-Beam
             shape: "bar"
             blinking: false
             blinking_interval: 500
@@ -181,13 +192,37 @@ color_schemes:
               foreground_alpha: 1.0
               background_alpha: 1.0
 
-          indicator_statusline:
-              foreground: '0xe6e6d1'
-              background: '0x14151b'
+          word_highlight_current:
+              foreground: CellForeground
+              foreground_alpha: 1.0
+              background: '#646225'
+              background_alpha: 0.6
 
-          indicator_statusline_inactive:
-              foreground: '0xbfbfbf'
-              background: '0x000000'
+          word_highlight_other:
+              foreground: CellForeground
+              foreground_alpha: 1.0
+              background: '#44475a'
+              background_alpha: 0.5
+
+          hint_label:
+              foreground: '#282a36'
+              foreground_alpha: 1.0
+              background: '#fcf75e'
+              background_alpha: 1.0
+
+          hint_match:
+              foreground: CellForeground
+              foreground_alpha: 1.0
+              background: '#bd93f9'
+              background_alpha: 0.35
+
+          indicator_statusline:
+              default:
+                  foreground: '0xe6e6d1'
+                  background: '0x14151b'
+              inactive:
+                  foreground: '0xbfbfbf'
+                  background: '0x000000'
 
           normal:
             black:   '0x000000'
@@ -223,7 +258,6 @@ color_schemes:
             foreground: '#d5d8d6'
 
         background_image:
-            # path: '/Users/trapni/Pictures/bg.png'
             opacity: 0.5
             blur: false
 
@@ -274,64 +308,130 @@ color_schemes:
             white:   '#ffffff'
 
 
+# This list replaces Contour's default bindings. Built-in fallbacks still apply.
 input_mapping:
+    # mouse
     - { mods: [Control],        mouse: Left,        action: FollowHyperlink }
     - { mods: [],               mouse: Middle,      action: PasteSelection }
     - { mods: [],               mouse: WheelDown,   action: ScrollDown }
     - { mods: [],               mouse: WheelUp,     action: ScrollUp }
-    - { mods: [Alt],            key: Enter,         action: ToggleFullscreen }
     - { mods: [Alt],            mouse: WheelDown,   action: DecreaseOpacity }
     - { mods: [Alt],            mouse: WheelUp,     action: IncreaseOpacity }
-    - { mods: [Control, Alt],   key: S,             action: ScreenshotVT }
+    - { mods: [Control],        mouse: WheelDown,   action: DecreaseFontSize }
+    - { mods: [Control],        mouse: WheelUp,     action: IncreaseFontSize }
+    - { mods: [Shift],          mouse: WheelDown,   action: ScrollPageDown }
+    - { mods: [Shift],          mouse: WheelUp,     action: ScrollPageUp }
+
+    # application
+    - { mods: [Control, Shift], key: R,             action: ReloadConfig }
+    - { mods: [Control, Shift], key: P,             action: OpenCommandPalette }
+    - { mods: [Control, Shift], key: Comma,         action: OpenConfiguration }
+    - { mods: [Alt],            key: Enter,         action: ToggleFullscreen }
+
+    # windows, tabs, panes
+    - { mods: [Control, Shift], key: N,             action: NewTerminal }
+    - { mods: [Control, Shift], key: X,             action: CloseAllTabs }
+    - { mods: [Control, Shift], key: Q,             action: ClosePane }
+    - { mods: [Control, Shift], key: T,             action: CreateNewTab }
+    - { mods: [Control, Shift], key: LeftArrow,     action: SwitchToTabLeft }
+    - { mods: [Control, Shift], key: RightArrow,    action: SwitchToTabRight }
+    - { mods: [Control],        key: PageUp,        action: SwitchToTabLeft }
+    - { mods: [Control],        key: PageDown,      action: SwitchToTabRight }
+    - { mods: [Control, Shift], key: '1',           action: SwitchToTab, position: 1 }
+    - { mods: [Control, Shift], key: '2',           action: SwitchToTab, position: 2 }
+    - { mods: [Control, Shift], key: '3',           action: SwitchToTab, position: 3 }
+    - { mods: [Control, Shift], key: '4',           action: SwitchToTab, position: 4 }
+    - { mods: [Control, Shift], key: '5',           action: SwitchToTab, position: 5 }
+    - { mods: [Control, Shift], key: '6',           action: SwitchToTab, position: 6 }
+    - { mods: [Control, Shift], key: '7',           action: SwitchToTab, position: 7 }
+    - { mods: [Control, Shift], key: '8',           action: SwitchToTab, position: 8 }
+    - { mods: [Control, Shift], key: '9',           action: SwitchToTab, position: 9 }
+
+    # splits
+    - { mods: [Control, Shift], key: 'ö',           action: SplitHorizontal }
+    - { mods: [Control, Shift], key: 'ü',           action: SplitVertical }
+    - { mods: [Control, Shift], key: H,             action: FocusPaneLeft }
+    - { mods: [Control, Shift], key: J,             action: FocusPaneDown }
+    - { mods: [Control, Shift], key: K,             action: FocusPaneUp }
+    - { mods: [Control, Shift], key: L,             action: FocusPaneRight }
+    - { mods: [Control, Shift], key: DownArrow,     action: FocusPaneDown }
+    - { mods: [Control, Shift], key: UpArrow,       action: FocusPaneUp }
+    - { mods: [Control, Shift], key: Z,             action: TogglePaneZoom }
+    - { mods: [Control, Shift], key: '\',           action: ToggleSplitOrientation }
+    - { mods: [Control, Alt],   key: LeftArrow,     action: SwapPaneLeft }
+    - { mods: [Control, Alt],   key: DownArrow,     action: SwapPaneDown }
+    - { mods: [Control, Alt],   key: UpArrow,       action: SwapPaneUp }
+    - { mods: [Control, Alt],   key: RightArrow,    action: SwapPaneRight }
+    - { mods: [Super, Control, Shift], key: LeftArrow,  action: ResizePane, direction: Left,  percent: 10 }
+    - { mods: [Super, Control, Shift], key: DownArrow,  action: ResizePane, direction: Down,  percent: 10 }
+    - { mods: [Super, Control, Shift], key: UpArrow,    action: ResizePane, direction: Up,    percent: 10 }
+    - { mods: [Super, Control, Shift], key: RightArrow, action: ResizePane, direction: Right, percent: 10 }
+
+    # font size
     - { mods: [Control, Shift], key: Plus,          action: IncreaseFontSize }
-    - { mods: [Control],        key: '0',           action: ResetFontSize }
     - { mods: [Control, Shift], key: Minus,         action: DecreaseFontSize }
     - { mods: [Control, Shift], key: '_',           action: DecreaseFontSize }
-    # - { mods: [Control, Shift], key: R,             action: ReloadConfig }
-    - { mods: [Control, Shift], key: T,             action: NewTerminal }
+    - { mods: [Control],        key: '0',           action: ResetFontSize }
+
+    # copy / paste
+    - { mods: [Control, Shift], key: A,             action: SelectAll }
+    - { mods: [Control, Shift], key: C,             action: CopySelection }
     - { mods: [Control, Shift], key: V,             action: PasteClipboard, strip: false }
-    - { mods: [Control, Shift], key: M,             action: CopyPreviousMarkRange, strip: false }
     - { mods: [Control, Alt],   key: V,             action: PasteClipboard, strip: true }
+    - { mods: [Shift],          key: Insert,        action: PasteSelection }
+    - { mods: [Control, Shift], key: M,             action: CopyPreviousMarkRange }
+    - { mods: [Control, Alt],   key: C,             action: CopyLastCommandOutput }
+    - { mods: [Control, Alt],   key: B,             action: CopyLastCommandBlock }
     - { mods: [Control],        key: C,             action: CopySelection, mode: 'Select|Insert' }
     - { mods: [Control],        key: C,             action: CancelSelection, mode: 'Select|Insert' }
     - { mods: [Control],        key: V,             action: PasteClipboard, strip: false, mode: 'Select|Insert' }
     - { mods: [Control],        key: V,             action: CancelSelection, mode: 'Select|Insert' }
     - { mods: [],               key: Escape,        action: CancelSelection, mode: 'Select|Insert' }
-    - { mods: [Control, Shift], key: Space,         action: ViNormalMode, mode: 'Insert' }
-    - { mods: [],               key: q,             action: ViNormalMode, mode: '~Insert|~Alt' }
-    - { mods: [Control, Shift], key: Comma,         action: OpenConfiguration }
-    - { mods: [Control, Shift], key: Q,             action: Quit }
-    - { mods: [Control],        mouse: WheelDown,   action: DecreaseFontSize }
-    - { mods: [Control],        mouse: WheelUp,     action: IncreaseFontSize }
-    - { mods: [Shift],          key: DownArrow,     action: ScrollOneDown }
-    - { mods: [Shift],          key: End,           action: ScrollToBottom }
+
+    # scrollback
+    - { mods: [Control, Shift], key: Home,          action: ScrollToTop }
+    - { mods: [Control, Shift], key: End,           action: ScrollToBottom }
+    - { mods: [Control, Shift], key: PageUp,        action: ScrollPageUp }
+    - { mods: [Control, Shift], key: PageDown,      action: ScrollPageDown }
     - { mods: [Shift],          key: Home,          action: ScrollToTop }
-    - { mods: [Shift],          key: PageDown,      action: ScrollPageDown }
+    - { mods: [Shift],          key: End,           action: ScrollToBottom }
     - { mods: [Shift],          key: PageUp,        action: ScrollPageUp }
+    - { mods: [Shift],          key: PageDown,      action: ScrollPageDown }
     - { mods: [Shift],          key: UpArrow,       action: ScrollOneUp }
-    - { mods: [Control, Alt],   key: K,             action: ScrollMarkUp,   mode: "~Alt"}
-    - { mods: [Control, Alt],   key: J,             action: ScrollMarkDown, mode: "~Alt"}
-    - { mods: [],               key: d,             action: ScrollMarkUp,   mode: "~Insert|~Alt"}
-    - { mods: [],               key: s,             action: ScrollMarkDown, mode: "~Insert|~Alt"}
-    - { mods: [Shift],          mouse: WheelDown,   action: ScrollPageDown }
-    - { mods: [Shift],          mouse: WheelUp,     action: ScrollPageUp }
+    - { mods: [Shift],          key: DownArrow,     action: ScrollOneDown }
+    - { mods: [Control, Alt],   key: K,             action: ScrollMarkUp,   mode: "~AltScreen" }
+    - { mods: [Control, Alt],   key: J,             action: ScrollMarkDown, mode: "~AltScreen" }
+
+    # search and hints
+    - { mods: [Control, Shift], key: 'F',           action: SearchReverse }
+    - { mods: [Control, Alt],   key: 'H',           action: NoSearchHighlight }
+    - { mods: [],               key: 'F3',          action: FocusNextSearchMatch,     mode: 'Search' }
+    - { mods: [Shift],          key: 'F3',          action: FocusPreviousSearchMatch, mode: 'Search' }
+    - { mods: [Control, Shift], key: U,             action: HintMode }
+
+    # vi mode
+    - { mods: [Control, Shift], key: Space,         action: ViNormalMode, mode: 'Insert' }
+    - { mods: [],               key: q,             action: ViNormalMode,   mode: '~Insert|~AltScreen' }
+    - { mods: [],               key: d,             action: ScrollMarkUp,   mode: '~Insert|~AltScreen' }
+    - { mods: [],               key: s,             action: ScrollMarkDown, mode: '~Insert|~AltScreen' }
+
+    # misc
+    - { mods: [Control, Shift], key: S,             action: SpeakSelection }
+    - { mods: [Control, Alt],   key: S,             action: ScreenshotVT }
     - { mods: [Control, Alt],   key: O,             action: OpenFileManager }
     - { mods: [Control, Alt],   key: '.',           action: ToggleStatusLine }
-    - { mods: [Control, Shift], key: 'F',           action: SearchReverse }
-    - { mods: [Control, Shift], key: 'H',           action: NoSearchHighlight }
-    - { mods: [],               key: 'F3',          action: FocusNextSearchMatch }
-    - { mods: [Shift],          key: 'F3',          action: FocusPreviousSearchMatch }
-    - { mods: [Control, Shift], key: t,             action: CreateNewTab }
-    - { mods: [Control, Shift], key: w,             action: CloseTab }
-    - { mods: [Control, Shift], key: p,             action: SwitchToTabLeft }
-    - { mods: [Control, Shift], key: n,             action: SwitchToTabRight }
-    - { mods: [Control, Shift], key: 0,             action: SwitchToTab, position: 1 }
-    - { mods: [Control, Shift], key: 1,             action: SwitchToTab, position: 2 }
-    - { mods: [Control, Shift], key: 2,             action: SwitchToTab, position: 3 }
-    - { mods: [Control, Shift], key: 3,             action: SwitchToTab, position: 4 }
-    - { mods: [Control, Shift], key: 4,             action: SwitchToTab, position: 5 }
-    - { mods: [Control, Shift], key: 5,             action: SwitchToTab, position: 6 }
-    - { mods: [Control, Shift], key: 6,             action: SwitchToTab, position: 7 }
-    - { mods: [Control, Shift], key: 7,             action: SwitchToTab, position: 8 }
-    - { mods: [Control, Shift], key: 8,             action: SwitchToTab, position: 9 }
-    - { mods: [Control, Shift], key: 9,             action: SwitchToTab, position: 10 }
+
+    # kanata: HU layout has no bare [ ] ^ \, so it sends ctrl+<accent>/f13 here.
+    - { mods: [Control],        key: 'ő',           action: SendChars, chars: "\x1b" }
+    - { mods: [Control],        key: 'ú',           action: SendChars, chars: "\x1d" }
+    - { mods: [Control],        key: 'á',           action: SendChars, chars: "\x1e" }
+    - { mods: [],               key: 'F13',         action: SendChars, chars: "\x1c" }
+
+    # macOS: bottom-left Ctrl is remapped to Cmd, so Cmd combos emit the C0 bytes.
+    - { mods: [Super],          key: r,             action: SendChars, chars: "\x12" }
+    - { mods: [Super],          key: c,             action: SendChars, chars: "\x03" }
+    - { mods: [Super],          key: d,             action: SendChars, chars: "\x04" }
+    - { mods: [Super],          key: j,             action: SendChars, chars: "\x0a" }
+    - { mods: [Super],          key: p,             action: SendChars, chars: "\x10" }
+    - { mods: [Super],          key: Space,         action: SendChars, chars: "\x00" }
+    - { mods: [Super],          key: v,             action: PasteClipboard, strip: false }

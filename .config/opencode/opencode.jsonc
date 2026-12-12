@@ -1,16 +1,17 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "snapshot": true,
+  "snapshots": true,
   "default_agent": "plan",
   "model": "{file:model-versions/default}",
-  "autoupdate": false,
+  "update": "disable",
   "share": "disabled",
-  "enabled_providers": [
-    "google-vertex",
-    "amazon-bedrock",
-    "openai",
-    "anthropic",
-    "ollama"
+  "policies": [
+    { "action": "provider.use", "resource": "*", "effect": "deny" },
+    { "action": "provider.use", "resource": "google-vertex", "effect": "allow" },
+    { "action": "provider.use", "resource": "amazon-bedrock", "effect": "allow" },
+    { "action": "provider.use", "resource": "openai", "effect": "allow" },
+    { "action": "provider.use", "resource": "anthropic", "effect": "allow" },
+    { "action": "provider.use", "resource": "ollama", "effect": "allow" },
   ],
   "providers": {
     "ollama": {
@@ -56,167 +57,190 @@
         }
     }
   },
-  "skills": {
-    "paths": []
-  },
-  "permission": {
-    "project_open": "allow",
-    "project_quickfix": "allow",
-    "project_review": "allow",
-    "project_review_comments": "allow",
-    "project_review_add": "ask",
-    "tmux-mcp_*": "ask",
-    // Slack MCP is toggled on manually per-session (Ctrl+P -> MCPs dialog), not enabled
-    // in config. These gate the write-capable tools behind approval whenever it's
-    // connected, in any session/subagent; read/search tools are left untouched.
-    "slack_slack_send_message": "ask",
-    "slack_slack_send_message_draft": "ask",
-    "slack_slack_schedule_message": "ask",
-    "slack_slack_add_reaction": "ask",
-    "slack_slack_create_canvas": "ask",
-    "slack_slack_update_canvas": "ask",
-    "read": {
-      "*": "allow",
-      "*.env": "deny",
-      "*.env.*": "deny",
-      "*.env.example": "allow",
-      "*.env.sample": "allow",
-      "*.env.template": "allow",
-      ".envrc": "deny",
-      "**/.envrc": "deny",
-      "secret.auto.tfvars": "deny",
-      "**/secret.auto.tfvars": "deny",
-      "secret.auto.tfvars.example": "allow",
-      "**/secret.auto.tfvars.example": "allow",
-      "secrets.py": "deny",
-      "**/secrets.py": "deny",
-      "*.pem": "deny",
-      "*.key": "deny",
-      "*.p12": "deny",
-      "*.pfx": "deny",
-      "*.jks": "deny",
-      "*.keystore": "deny",
-      "*.tfstate": "deny",
-      "*.tfstate.*": "deny",
-      // .git is internal plumbing, not source. permission-guard handles .git for bash and
-      // edit symlinks; these cover the Read/Edit tools. Tools evaluate a WORKTREE-RELATIVE
-      // path (read.ts:257), so the current repo's own .git is matched WITHOUT a leading "/":
-      // the "**/.git[/**]" forms need a "/" before ".git" and only catch NESTED repos, so
-      // the bare ".git"/".git/**" forms are required for the worktree-root .git. All four are needed.
-      ".git": "deny",
-      ".git/**": "deny",
-      "**/.git": "deny",
-      "**/.git/**": "deny",
-    },
-    "edit": {
-      "~/.config/opencode/*": "ask",
-      "/opt/homebrew/opt/*": "ask",
-      "/opt/homebrew/share/man/*": "ask",
-      "/opt/homebrew/man/*": "ask",
-      "/usr/share/man/*": "ask",
-      "/usr/local/share/man/*": "ask",
-      "/usr/local/man/*": "ask",
-      "/usr/man/*": "ask",
-      "~/.local/share/man/*": "ask",
-      "/Library/Apple/usr/share/man/*": "ask",
-      "/System/Cryptexes/App/usr/share/man/*": "ask",
-      "/System/Volumes/Preboot/Cryptexes/App/usr/share/man/*": "ask",
-      // scratch dirs (AGENTS.md-designated). The edit/write tool matches a WORKTREE-RELATIVE
-      // path (write.ts:56), so these are the relative `../…/T/opencode/…` forms.
-      "**/T/opencode/**": "allow",
-      "**/tmp/opencode/**": "allow",
-      ".git": "deny",
-      ".git/**": "deny",
-      "**/.git": "deny",
-      "**/.git/**": "deny",
-    },
-    "external_directory": {
-      "*": "ask",
-      "/opt/homebrew/Cellar/*": "allow",
-      "/opt/homebrew/opt/*": "allow",
-      "/opt/homebrew/share/man/*": "allow",
-      "/opt/homebrew/man/*": "allow",
-      "/usr/share/man/*": "allow",
-      "/usr/local/share/man/*": "allow",
-      "/usr/local/man/*": "allow",
-      "/usr/man/*": "allow",
-      "~/.local/share/man/*": "allow",
-      "/Library/Apple/usr/share/man/*": "allow",
-      "/System/Cryptexes/App/usr/share/man/*": "allow",
-      "/System/Volumes/Preboot/Cryptexes/App/usr/share/man/*": "allow",
-      "~/.opencode/plan/*": "allow",
-      "~/.config/opencode/*": "allow",
-      "~/signifyd_github/*": "allow",
-      "~/softwarefromsource/*": "allow",
-      "~/org/*": "allow",
-      "~/.cache/go/*": "allow",
-      // AGENTS.md-designated scratch dirs (permission-guard allows scratch writes). The `*`
-      // glob is dotall, so one rule per root covers all nested depths.
-      "/tmp/opencode/*": "allow",
-      "/var/folders/*/T/opencode/*": "allow", // macOS $TMPDIR/opencode
-      "/private/var/folders/*/T/opencode/*": "allow",
-      "/private/tmp/opencode/*": "allow",
-    },
-    "bash": {
-      "*": "ask",
-      "terraform apply *": "deny",
-      "terraform destroy *": "deny",
-      "git add -A *": "deny",
-      "git add --all *": "deny",
-      "git add . *": "deny",
-      "yadm add -A *": "deny",
-      "yadm add --all *": "deny",
-      "yadm add . *": "deny",
-      "taskagent undo*": "deny",
-      "taskagent config*": "deny",
-      "taskagent execute*": "deny",
-      "taskagent rc:*": "deny",
-      "taskagent rc.*": "deny",
-      "task *": "deny",
-      "task list": "ask",
-      "task list *": "ask",
-    },
-  },
+  "permissions": [
+    { "action": "project_open", "resource": "*", "effect": "allow" },
+    { "action": "project_quickfix", "resource": "*", "effect": "allow" },
+    { "action": "project_review", "resource": "*", "effect": "allow" },
+    { "action": "project_review_comments", "resource": "*", "effect": "allow" },
+    { "action": "project_review_add", "resource": "*", "effect": "ask" },
+    { "action": "tmux-mcp_*", "resource": "*", "effect": "ask" },
+    // Require approval for Slack write tools whenever the server is connected.
+    { "action": "slack_slack_send_message", "resource": "*", "effect": "ask" },
+    { "action": "slack_slack_send_message_draft", "resource": "*", "effect": "ask" },
+    { "action": "slack_slack_schedule_message", "resource": "*", "effect": "ask" },
+    { "action": "slack_slack_add_reaction", "resource": "*", "effect": "ask" },
+    { "action": "slack_slack_create_canvas", "resource": "*", "effect": "ask" },
+    { "action": "slack_slack_update_canvas", "resource": "*", "effect": "ask" },
+
+    { "action": "read", "resource": "*", "effect": "allow" },
+    { "action": "read", "resource": "*.env", "effect": "deny" },
+    { "action": "read", "resource": "*.env.*", "effect": "deny" },
+    { "action": "read", "resource": "*.env.example", "effect": "allow" },
+    { "action": "read", "resource": "*.env.sample", "effect": "allow" },
+    { "action": "read", "resource": "*.env.template", "effect": "allow" },
+    { "action": "read", "resource": ".envrc", "effect": "deny" },
+    { "action": "read", "resource": "**/.envrc", "effect": "deny" },
+    { "action": "read", "resource": "secret.auto.tfvars", "effect": "deny" },
+    { "action": "read", "resource": "**/secret.auto.tfvars", "effect": "deny" },
+    { "action": "read", "resource": "secret.auto.tfvars.example", "effect": "allow" },
+    { "action": "read", "resource": "**/secret.auto.tfvars.example", "effect": "allow" },
+    { "action": "read", "resource": "secrets.py", "effect": "deny" },
+    { "action": "read", "resource": "**/secrets.py", "effect": "deny" },
+    { "action": "read", "resource": "*.pem", "effect": "deny" },
+    { "action": "read", "resource": "*.key", "effect": "deny" },
+    { "action": "read", "resource": "*.p12", "effect": "deny" },
+    { "action": "read", "resource": "*.pfx", "effect": "deny" },
+    { "action": "read", "resource": "*.jks", "effect": "deny" },
+    { "action": "read", "resource": "*.keystore", "effect": "deny" },
+    { "action": "read", "resource": "*.tfstate", "effect": "deny" },
+    { "action": "read", "resource": "*.tfstate.*", "effect": "deny" },
+    // .git is internal plumbing, not source. permission-guard handles .git for bash and
+    // edit symlinks; these cover the Read/Edit tools. Tools evaluate a WORKTREE-RELATIVE
+    // path (read.ts:257), so the current repo's own .git is matched WITHOUT a leading "/":
+    // the "**/.git[/**]" forms need a "/" before ".git" and only catch NESTED repos, so
+    // the bare ".git"/".git/**" forms are required for the worktree-root .git. All four are needed.
+    { "action": "read", "resource": ".git", "effect": "deny" },
+    { "action": "read", "resource": ".git/**", "effect": "deny" },
+    { "action": "read", "resource": "**/.git", "effect": "deny" },
+    { "action": "read", "resource": "**/.git/**", "effect": "deny" },
+
+    { "action": "edit", "resource": "~/.config/opencode/*", "effect": "ask" },
+    { "action": "edit", "resource": "/opt/homebrew/opt/*", "effect": "ask" },
+    { "action": "edit", "resource": "/opt/homebrew/share/man/*", "effect": "ask" },
+    { "action": "edit", "resource": "/opt/homebrew/man/*", "effect": "ask" },
+    { "action": "edit", "resource": "/usr/share/man/*", "effect": "ask" },
+    { "action": "edit", "resource": "/usr/local/share/man/*", "effect": "ask" },
+    { "action": "edit", "resource": "/usr/local/man/*", "effect": "ask" },
+    { "action": "edit", "resource": "/usr/man/*", "effect": "ask" },
+    { "action": "edit", "resource": "~/.local/share/man/*", "effect": "ask" },
+    { "action": "edit", "resource": "/Library/Apple/usr/share/man/*", "effect": "ask" },
+    { "action": "edit", "resource": "/System/Cryptexes/App/usr/share/man/*", "effect": "ask" },
+    { "action": "edit", "resource": "/System/Volumes/Preboot/Cryptexes/App/usr/share/man/*", "effect": "ask" },
+    // scratch dirs (AGENTS.md-designated). The edit/write tool matches a WORKTREE-RELATIVE
+    // path (write.ts:56), so these are the relative `../…/T/opencode/…` forms.
+    { "action": "edit", "resource": "**/T/opencode/**", "effect": "allow" },
+    { "action": "edit", "resource": "**/tmp/opencode/**", "effect": "allow" },
+    { "action": "edit", "resource": ".git", "effect": "deny" },
+    { "action": "edit", "resource": ".git/**", "effect": "deny" },
+    { "action": "edit", "resource": "**/.git", "effect": "deny" },
+    { "action": "edit", "resource": "**/.git/**", "effect": "deny" },
+
+    { "action": "external_directory", "resource": "*", "effect": "ask" },
+    { "action": "external_directory", "resource": "/opt/homebrew/Cellar/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "/opt/homebrew/opt/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "/opt/homebrew/share/man/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "/opt/homebrew/man/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "/usr/share/man/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "/usr/local/share/man/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "/usr/local/man/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "/usr/man/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/.local/share/man/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "/Library/Apple/usr/share/man/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "/System/Cryptexes/App/usr/share/man/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "/System/Volumes/Preboot/Cryptexes/App/usr/share/man/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/.opencode/plan/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/.config/opencode/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/signifyd_github/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/softwarefromsource/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/org/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/.cache/go/*", "effect": "allow" },
+    // AGENTS.md-designated scratch dirs (permission-guard allows scratch writes). The `*`
+    // glob is dotall, so one rule per root covers all nested depths.
+    { "action": "external_directory", "resource": "/tmp/opencode/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "/var/folders/*/T/opencode/*", "effect": "allow" }, // macOS $TMPDIR/opencode
+    { "action": "external_directory", "resource": "/private/var/folders/*/T/opencode/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "/private/tmp/opencode/*", "effect": "allow" },
+
+    { "action": "shell", "resource": "*", "effect": "ask" },
+    { "action": "shell", "resource": "terraform apply *", "effect": "deny" },
+    { "action": "shell", "resource": "terraform destroy *", "effect": "deny" },
+    { "action": "shell", "resource": "git add -A *", "effect": "deny" },
+    { "action": "shell", "resource": "git add --all *", "effect": "deny" },
+    { "action": "shell", "resource": "git add . *", "effect": "deny" },
+    { "action": "shell", "resource": "yadm add -A *", "effect": "deny" },
+    { "action": "shell", "resource": "yadm add --all *", "effect": "deny" },
+    { "action": "shell", "resource": "yadm add . *", "effect": "deny" },
+    { "action": "shell", "resource": "taskagent undo*", "effect": "deny" },
+    { "action": "shell", "resource": "taskagent config*", "effect": "deny" },
+    { "action": "shell", "resource": "taskagent execute*", "effect": "deny" },
+    { "action": "shell", "resource": "taskagent rc:*", "effect": "deny" },
+    { "action": "shell", "resource": "taskagent rc.*", "effect": "deny" },
+    { "action": "shell", "resource": "task *", "effect": "deny" },
+    { "action": "shell", "resource": "task list", "effect": "ask" },
+    { "action": "shell", "resource": "task list *", "effect": "ask" },
+  ],
   "mcp": {
-    "atlassian": {
-      "type": "remote",
-      "url": "https://mcp.atlassian.com/v1/mcp/authv2",
-      "enabled": false,
-    },
-    "slack": {
-      "type": "remote",
-      "url": "https://mcp.slack.com/mcp",
-      "oauth": {
-        "clientId": "1601185624273.8899143856786",
-        "redirectUri": "http://localhost:3118/callback",
+    "servers": {
+      "atlassian": {
+        "type": "remote",
+        "url": "https://mcp.atlassian.com/v1/mcp/authv2",
+        "disabled": true,
       },
-      "enabled": true,
-    },
-    "zoom-mcp": {
-      "type": "remote",
-      "url": "https://mcp.zoom.us/mcp/zoom/streamable",
-      "oauth": {},
-      "enabled": false,
-    },
-    "tmux-mcp": {
-      "type": "local",
-      "command": ["tmux-mcp"],
-      "enabled": false,
-    },
-    "mcp-neovim-server": {
-      "type": "local",
-      "command": ["mcp-neovim-server"],
-      "environment": {
-        "ALLOW_SHELL_COMMANDS": "false",
-        "NVIM_SOCKET_PATH": "./.nvim.sock",
+      "slack": {
+        "type": "remote",
+        "url": "https://mcp.slack.com/mcp",
+        "oauth": {
+          "client_id": "1601185624273.8899143856786",
+          "redirect_uri": "http://localhost:3118/callback",
+        },
+        "disabled": false,
       },
-      "enabled": false,
+      "zoom-mcp": {
+        "type": "remote",
+        "url": "https://mcp.zoom.us/mcp/zoom/streamable",
+        "oauth": {},
+        "disabled": true,
+      },
+      "tmux-mcp": {
+        "type": "local",
+        "command": ["tmux-mcp"],
+        "disabled": true,
+      },
+      "mcp-neovim-server": {
+        "type": "local",
+        "command": ["mcp-neovim-server"],
+        "environment": {
+          "ALLOW_SHELL_COMMANDS": "false",
+          "NVIM_SOCKET_PATH": "./.nvim.sock",
+        },
+        "disabled": true,
+      },
     },
   },
   "plugins": [
     "@dietrichgebert/ponytail@4.13.0",
   ],
   "agents": {
+    "build": {
+      "model": "{file:model-versions/default}#high",
+      "color": "#ff79c6",
+    },
+    "plan": {
+      "model": "{file:model-versions/default}#high",
+      "color": "#8be9fd",
+    },
+    "explore": {
+      "model": "{file:model-versions/default}#medium",
+      "permissions": [
+        { "action": "skill", "resource": "*", "effect": "allow" },
+      ],
+    },
+    // Hidden non-interactive agent for shell `ask`, scripts, and Neovim `opencode_inline`.
+    "oneshot": {
+      "mode": "primary",
+      "hidden": true,
+      "model": "{file:model-versions/default}#high",
+      "system": "You are a non-interactive one-shot assistant invoked via `opencode run` and captured directly by callers (scripts or editor buffers). Answer directly and obey the requested output format exactly — no greeting, no preamble, no explanation, no markdown code fences, and no trailing commentary unless explicitly requested.",
+      "permissions": [
+        { "action": "subagent", "resource": "*", "effect": "deny" },
+        { "action": "shell", "resource": "*", "effect": "deny" },
+        { "action": "webfetch", "resource": "*", "effect": "deny" },
+        { "action": "websearch", "resource": "*", "effect": "deny" },
+        { "action": "todowrite", "resource": "*", "effect": "deny" },
+        { "action": "project_*", "resource": "*", "effect": "deny" },
+        { "action": "edit", "resource": "*", "effect": "deny" },
+      ],
+    },
     "reviewer-1": {
       "model": "{file:model-versions/reviewer-1}",
     },
@@ -228,44 +252,6 @@
     },
     "title": {
       "model": "{file:model-versions/title}",
-    },
-  },
-  "agent": {
-    "build": {
-      "model": "{file:model-versions/default}",
-      "variant": "high",
-      "color": "#ff79c6",
-    },
-    "plan": {
-      "model": "{file:model-versions/default}",
-      "variant": "high",
-      "color": "#8be9fd",
-    },
-    "explore": {
-      "model": "{file:model-versions/default}",
-      "variant": "medium",
-      "permission": {
-        "skill": "allow",
-      },
-    },
-    // Hidden non-interactive agent for shell `ask`, scripts, and Neovim `opencode_inline`.
-    "oneshot": {
-      "mode": "primary",
-      "hidden": true,
-      "model": "{file:model-versions/default}",
-      "variant": "high",
-      "prompt": "You are a non-interactive one-shot assistant invoked via `opencode run` and captured directly by callers (scripts or editor buffers). Answer directly and obey the requested output format exactly — no greeting, no preamble, no explanation, no markdown code fences, and no trailing commentary unless explicitly requested.",
-      "permission": {
-        "task": "deny",
-        "bash": "deny",
-        "webfetch": "deny",
-        "websearch": "deny",
-        "todowrite": "deny",
-        "project_*": "deny",
-        "edit": {
-          "*": "deny",
-        },
-      },
     },
   },
 }

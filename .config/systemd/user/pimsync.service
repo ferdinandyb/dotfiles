@@ -1,0 +1,7 @@
+[Unit]
+Description=Synchronize calendars and contacts with pimsync
+
+[Service]
+ExecStart=/usr/bin/pimsync sync
+Type=oneshot
+UMask=0077

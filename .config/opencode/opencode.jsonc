@@ -12,6 +12,7 @@
     { "action": "provider.use", "resource": "openai", "effect": "allow" },
     { "action": "provider.use", "resource": "anthropic", "effect": "allow" },
     { "action": "provider.use", "resource": "ollama", "effect": "allow" },
+    { "action": "provider.use", "resource": "opencode", "effect": "{file:provider-access/opencode}" },
   ],
   "providers": {
     "ollama": {

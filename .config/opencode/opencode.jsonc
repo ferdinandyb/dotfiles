@@ -188,7 +188,7 @@
     },
   },
   "plugins": [
-    "@dietrichgebert/ponytail@4.13.0",
+    "@dietrichgebert/ponytail@5.4.0",
   ],
   "agents": {
     "build": {

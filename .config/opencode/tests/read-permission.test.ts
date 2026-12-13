@@ -69,34 +69,24 @@ function stripJsonc(src: string): string {
   return out.replace(/,(\s*[}\]])/g, "$1") // drop trailing commas
 }
 
+type Rule = { action: string; resource: string; effect: string }
+
 const CONFIG = path.resolve(import.meta.dir, "../opencode.jsonc")
-const config = JSON.parse(stripJsonc(fs.readFileSync(CONFIG, "utf8")))
-const readRules = Object.entries(config.permission.read as Record<string, string>).map(([pattern, action]) => ({
-  pattern,
-  action,
-}))
+const config = JSON.parse(stripJsonc(fs.readFileSync(CONFIG, "utf8"))) as { permissions: Rule[] }
 
 const PATH_IGNORE_CASE = process.platform === "win32" || process.platform === "darwin"
-const BASH_IGNORE_CASE = process.platform === "win32"
+const SHELL_IGNORE_CASE = process.platform === "win32"
 
 // Mirror opencode's evaluate(): last matching rule wins; default "ask".
-const evaluateRead = (p: string): string =>
-  readRules.findLast((r) => wildcardMatch(p, r.pattern, PATH_IGNORE_CASE))?.action ?? "ask"
+const evaluate = (action: string, resource: string, ignoreCase: boolean): string =>
+  config.permissions.findLast(
+    (r) => wildcardMatch(action, r.action, false) && wildcardMatch(resource, r.resource, ignoreCase),
+  )?.effect ?? "ask"
 
-const ruleset = (ns: string) =>
-  Object.entries((config.permission[ns] ?? {}) as Record<string, string>).map(([pattern, action]) => ({
-    pattern,
-    action,
-  }))
-const editRules = ruleset("edit")
-const extRules = ruleset("external_directory")
-const bashRules = ruleset("bash")
-const evaluateEdit = (p: string): string =>
-  editRules.findLast((r) => wildcardMatch(p, r.pattern, PATH_IGNORE_CASE))?.action ?? "ask"
-const evaluateExternalDir = (p: string): string =>
-  extRules.findLast((r) => wildcardMatch(p, r.pattern, PATH_IGNORE_CASE))?.action ?? "ask"
-const evaluateBash = (p: string): string =>
-  bashRules.findLast((r) => wildcardMatch(p, r.pattern, BASH_IGNORE_CASE))?.action ?? "ask"
+const evaluateRead = (p: string): string => evaluate("read", p, PATH_IGNORE_CASE)
+const evaluateEdit = (p: string): string => evaluate("edit", p, PATH_IGNORE_CASE)
+const evaluateExternalDir = (p: string): string => evaluate("external_directory", p, PATH_IGNORE_CASE)
+const evaluateBash = (p: string): string => evaluate("shell", p, SHELL_IGNORE_CASE)
 
 // ── the config actually denies .git (incl. worktree-relative root) ───────────
 

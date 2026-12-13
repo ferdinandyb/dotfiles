@@ -12,7 +12,7 @@ export type StaticVerdict = { effect: Effect | "classify" | "classify-elevated";
 export type ClassifierDecision = { effect: Effect; reason: string }
 export type ShellInvocation = { command?: string; workdir?: string }
 
-const DEFAULT_MODEL = { providerID: "google-vertex", id: "gemini-3.8-flash" }
+const DEFAULT_MODEL = { providerID: "openai", id: "gpt-6-luna" }
 const CLASSIFIER_TIMEOUT_MS = 25_000
 const CIRCUIT_BREAKER_LIMIT = 3
 const MAX_TRACKED_ENTRIES = 500
@@ -31,6 +31,7 @@ const WORKTREE_DIR = path.join(DATA_DIR, "worktree")
 const SHELL_OUTPUT_DIR = path.join(DATA_DIR, "shell")
 const PLAN_DIR = path.join(HOME_DIR, ".opencode", "plan")
 const POLICY_PATH = path.join(CONFIG_DIR, "safety-policy.md")
+const MODEL_PATH = path.join(CONFIG_DIR, "model-versions", "permission-guard")
 
 const SAFE_FAST_PATH_ROOTS = [
   path.join(HOME_DIR, "signifyd_github"),
@@ -148,8 +149,12 @@ function expandHome(raw: string): string {
   return raw
 }
 
+function hasGitPathComponent(real: string): boolean {
+  return real.toLowerCase().split(path.sep).includes(".git")
+}
+
 export function isGitInternalPath(resource: string, cwd: string): boolean {
-  return normPath(resolveReal(path.resolve(cwd, expandHome(resource)))).split(path.sep).includes(".git")
+  return hasGitPathComponent(resolveReal(path.resolve(cwd, expandHome(resource))))
 }
 
 export function isProtectedEditPath(resource: string, cwd: string): boolean {
@@ -195,11 +200,10 @@ function containsSecretPath(realDir: string): boolean {
 
 export function isSecretReadPath(resource: string, cwd: string, options?: { allowGitDir?: boolean }): boolean {
   const real = resolveReal(path.resolve(cwd, expandHome(resource)))
-  const lower = normPath(real)
   const base = path.basename(real).toLowerCase()
   const realHome = resolveReal(HOME_DIR)
 
-  if (!options?.allowGitDir && lower.split(path.sep).includes(".git")) return true
+  if (!options?.allowGitDir && hasGitPathComponent(real)) return true
   if (
     (isInside(real, resolveReal(CONFIG_DIR)) || isOpenCodeDataPath(real) || isInside(real, resolveReal(getStateDir()))) &&
     OPENCODE_SECRET_FILES.has(base)
@@ -1049,11 +1053,12 @@ export function buildClassifierPrompt(input: {
   return parts.join("\n")
 }
 
-function parseModelOverride(raw: string | undefined): { providerID: string; id: string } {
-  if (!raw) return DEFAULT_MODEL
-  const slash = raw.indexOf("/")
-  if (slash <= 0 || slash === raw.length - 1) return DEFAULT_MODEL
-  return { providerID: raw.slice(0, slash), id: raw.slice(slash + 1) }
+function parseModel(raw: string | undefined): { providerID: string; id: string } | undefined {
+  const model = raw?.trim()
+  if (!model) return undefined
+  const slash = model.indexOf("/")
+  if (slash <= 0 || slash === model.length - 1) return undefined
+  return { providerID: model.slice(0, slash), id: model.slice(slash + 1) }
 }
 
 function truncate(text: string, max: number): string {
@@ -1189,7 +1194,7 @@ export function createGuardEvaluator(deps: {
 }) {
   const consecutiveDenials = new Map<string, number>()
   const readPolicy = deps.readPolicy ?? (() => fsp.readFile(POLICY_PATH, "utf8"))
-  const model = deps.model ?? parseModelOverride(process.env.OPENCODE_GUARD_MODEL)
+  const modelOverride = deps.model ?? parseModel(process.env.OPENCODE_GUARD_MODEL)
   const timeoutMs = deps.timeoutMs ?? CLASSIFIER_TIMEOUT_MS
   const audit = deps.audit ?? appendAudit
 
@@ -1308,7 +1313,7 @@ export function createGuardEvaluator(deps: {
     const realConfig = resolveReal(CONFIG_DIR)
     const realState = resolveReal(getStateDir())
 
-    if (normPath(realEffectiveCwd).split(path.sep).includes(".git")) {
+    if (hasGitPathComponent(realEffectiveCwd)) {
       event.effect = "deny"
       event.message = "permission-guard: direct shell access inside .git is denied"
       await recordAudit("static", { reason: "direct shell access inside .git is denied" })
@@ -1399,6 +1404,9 @@ export function createGuardEvaluator(deps: {
       subagentTask,
       recentEdits,
     })
+
+    const model =
+      modelOverride ?? parseModel(await fsp.readFile(MODEL_PATH, "utf8").catch(() => undefined)) ?? DEFAULT_MODEL
 
     // ponytail: OpenCode plugin adapter ignores AbortSignal, so timed-out requests aren't cancelled upstream.
     let decision: ClassifierDecision | undefined

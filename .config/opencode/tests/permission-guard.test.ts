@@ -56,9 +56,11 @@ describe("path guards (edit, read, .git, worktrees, STATE_DIR, symlinks, macOS c
 
   it("denies .git edits and secret/credential reads including normalized paths, symlinks, *.env.*, and casing", () => {
     expect(isGitInternalPath(".git/hooks/pre-commit", "/tmp/repo")).toBe(true)
+    expect(isGitInternalPath(".Git/hooks/pre-commit", "/tmp/repo")).toBe(true)
     expect(isGitInternalPath(".gitignore", "/tmp/repo")).toBe(false)
     expect(isGitInternalPath("repo.git/HEAD", "/tmp/repo")).toBe(false)
 
+    expect(isSecretReadPath(".GIT/config", "/tmp/repo")).toBe(true)
     expect(isSecretReadPath("~/.config/opencode/./service.json", "/tmp")).toBe(true)
     expect(isSecretReadPath("~/.local/state/opencode/service.json", "/tmp")).toBe(true)
     expect(isSecretReadPath("~/.local/share/opencode/mcp-auth.json", "/tmp")).toBe(true)
@@ -81,7 +83,6 @@ describe("path guards (edit, read, .git, worktrees, STATE_DIR, symlinks, macOS c
     expect(isSecretReadPath("~/.docker/config.json", "/tmp")).toBe(true)
     expect(isSecretReadPath("~/.databricks", "/tmp")).toBe(true)
     if (process.platform === "darwin") {
-      expect(isGitInternalPath(".Git/hooks/pre-commit", "/tmp/repo")).toBe(true)
       expect(isSecretReadPath(".ENV", "/tmp/repo")).toBe(true)
       expect(isSecretReadPath("~/.SSH/id_rsa", "/tmp")).toBe(true)
     }
@@ -677,7 +678,7 @@ describe("prompt building, context extraction, and evaluator", () => {
     await evaluate(e3)
     expect(e3.effect).toBe("deny")
 
-    shellCalls.set("c4", { command: "cat config", workdir: ".git" })
+    shellCalls.set("c4", { command: "cat config", workdir: ".Git" })
     const e4 = makeEvent({ resources: ["cat config"], source: { type: "tool", messageID: "m4", id: "c4" } })
     await evaluate(e4)
     expect(e4.effect).toBe("deny")

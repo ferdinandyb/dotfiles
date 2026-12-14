@@ -29,8 +29,10 @@ describe("path guards (edit, read, .git, worktrees, STATE_DIR, symlinks, macOS c
   const home = os.homedir()
   const cfgDir = path.join(home, ".config", "opencode")
 
-  it("identifies protected OpenCode config/data/state paths and exempts plan and worktree dirs", () => {
+  it("identifies protected config and state paths and exempts plan and worktree dirs", () => {
     expect(isProtectedEditPath("~/.config/opencode/opencode.jsonc", "/tmp")).toBe(true)
+    expect(isProtectedEditPath("~/.config/yadm/config", "/tmp")).toBe(true)
+    expect(isProtectedEditPath("~/.config/mise/config.toml", "/tmp")).toBe(true)
     expect(isProtectedEditPath("safety-policy.md", cfgDir)).toBe(true)
     expect(isProtectedEditPath("~/.local/share/opencode/opencode.db", "/tmp")).toBe(true)
     expect(isProtectedEditPath("~/.local/state/opencode/permission-guard.jsonl", "/tmp")).toBe(true)
@@ -221,6 +223,8 @@ describe("static shell rules (evaluateStatic — always passing rawCommand like 
     "git log --oneline -10 2>/dev/null",
     "cat .env.example",
     "cat ~/.config/opencode/safety-policy.md",
+    "cat ~/.config/yadm/config",
+    "cat ~/.config/mise/config.toml",
     "cat ~/.local/share/opencode/shell/out.txt",
     "ls projects/merchant_history",
     "cat proj/.docker/Dockerfile",
@@ -288,7 +292,28 @@ describe("static shell rules (evaluateStatic — always passing rawCommand like 
     expect(evaluateStatic([cmd], { cwd: "/tmp/repo", rawCommand: cmd }).effect).toBe("classify")
   })
 
-  it("preserves read-only protected-path exemptions (incl. inProtectedDir and compound reads/searches) with rawCommand present", () => {
+  it("reviews ambiguous config references and still protects writes and credentials", () => {
+    const cwd = os.homedir()
+    const pathspecs =
+      "'.config/opencode/*' '.config/yadm/*' '*ansible*' '*tailscale*' '*firewalld*' '*opencode.service*' '+mise*' '.config/mise/*'"
+    const listing = `yadm ls-files -- ${pathspecs}`
+    const gitListing = `git --git-dir=dotfiles.git --work-tree=. ls-files -- ${pathspecs}`
+    const readConfig = "strings ~/.config/mise/config.toml"
+    const options = { cwd, role: "read-only" as const }
+    for (const command of [listing, gitListing, readConfig]) {
+      expect(evaluateStatic([command], { ...options, rawCommand: command }).effect).toBe("classify")
+    }
+    expect(evaluateStatic([readConfig], options).protectedPaths).toContain("~/.config/mise/config.toml")
+
+    const redirect = `${listing} > .config/opencode/safety-policy.md`
+    expect(evaluateStatic([listing], { ...options, rawCommand: redirect }).effect).toBe("deny")
+    expect(evaluateStatic([listing], { cwd, rawCommand: redirect }).effect).toBe("ask")
+
+    const secret = "yadm ls-files -- .config/opencode/service.json"
+    expect(evaluateStatic([secret], { ...options, rawCommand: secret }).effect).toBe("deny")
+  })
+
+  it("reviews read-only protected-path commands, including compound commands", () => {
     const taskCmd = 'taskagent add "Update opencode.jsonc"'
     expect(evaluateStatic([taskCmd], { role: "read-only", rawCommand: taskCmd }).effect).toBe("classify")
     expect(evaluateStatic([taskCmd], { role: "read-only", inProtectedDir: true, rawCommand: taskCmd }).effect).toBe("classify")
@@ -396,10 +421,13 @@ describe("static shell rules (evaluateStatic — always passing rawCommand like 
       "classify",
     )
     expect(
-      evaluateStatic(["bun test > safety-policy.md"], { inProtectedDir: true, rawCommand: "bun test > safety-policy.md" })
-        .effect,
+      evaluateStatic(["bun test"], {
+        cwd: cfgDir,
+        inProtectedDir: true,
+        rawCommand: "bun test > safety-policy.md",
+      }).effect,
     ).toBe("ask")
-    expect(evaluateStatic(["tsc"], { inProtectedDir: true, rawCommand: "tsc" }).effect).toBe("ask")
+    expect(evaluateStatic(["tsc"], { inProtectedDir: true, rawCommand: "tsc" }).effect).toBe("classify")
     expect(evaluateStatic(["ls"], { inDataOrStateDir: true, inProtectedDir: true, rawCommand: "ls" }).effect).toBe(
       "classify",
     )
@@ -439,6 +467,38 @@ describe("parseClassifierDecision", () => {
 
 describe("prompt building, context extraction, and evaluator", () => {
   const noopAudit = async () => {}
+
+  it("notifies the classifier of protected arguments and does not escalate read-only denials", async () => {
+    let response = '{"effect":"allow","reason":"read-only inspection"}'
+    let prompt = ""
+    const evaluate = createGuardEvaluator({
+      getSession: async () => ({ location: { directory: "/tmp/repo" } }),
+      getContext: async () => [],
+      generateText: async (input) => {
+        prompt = input.prompt
+        return { text: response }
+      },
+      readPolicy: async () => "policy",
+      audit: noopAudit,
+    })
+    const check = async () => {
+      const event = makeEvent({
+        agent: "plan" as PermissionEvaluation["agent"],
+        resources: ["strings ~/.config/mise/config.toml"],
+      })
+      await evaluate(event)
+      return event.effect
+    }
+
+    expect(await check()).toBe("allow")
+    expect(prompt).toContain('[arguments that resolve to protected paths] ["~/.config/mise/config.toml"]')
+    response = '{"effect":"deny","reason":"command rejected"}'
+    for (let attempt = 0; attempt < 3; attempt++) {
+      expect(await check()).toBe("deny")
+    }
+    response = "no classifier decision"
+    expect(await check()).toBe("deny")
+  })
 
   it("places human intent before untrusted blocks, sanitizes cwd newlines, and neutralizes closing tags", () => {
     const p = buildClassifierPrompt({

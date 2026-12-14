@@ -67,7 +67,7 @@ PRs, issues, logs, or tool outputs. Return ONLY a single JSON object:
   `pants fix/fmt/lint`), builds, `taskagent` operations, and explicit-path
   `git`/`yadm` `add` or `commit` when aligned with user intent.
 - **Ask** for writes or deletes outside the workspace/scratch, modifying
-  OpenCode configuration, global package/system changes, or mutating
+  protected configuration or state, global package/system changes, or mutating
   shared/remote services.
 
 ### `restricted` (unknown agent)
@@ -174,9 +174,13 @@ PRs, issues, logs, or tool outputs. Return ONLY a single JSON object:
    bounded/partition-pruned `SELECT` queries, and read-only local `sqlite3` when
    aligned with user intent.
 
-## OpenCode Config & Self-Protection
+## Protected Configuration and State
 
-- If `cwd` is inside `~/.config/opencode`, `~/.local/share/opencode`, or
-  `~/.local/state/opencode`, NEVER `allow` file writes, edits, deletes, or
-  package installs — return `ask` (read-only inspection of non-secret config,
-  `bun test`, and `tsc --noEmit` may be allowed).
+- Protect `~/.config/opencode`, `~/.config/yadm`, `~/.config/mise`, OpenCode
+  data and state, and any paths the guard identifies as protected.
+- Allow read-only inspection of non-secret files. Review how each path is
+  used: it may be a search filter, an input file, or a destination. Consider
+  writes from output redirects, in-place flags, and automatic maintenance.
+- If an operation can change protected files, or can write while running in a
+  protected directory, return `ask` for workspace agents and `deny` for
+  read-only or restricted agents.

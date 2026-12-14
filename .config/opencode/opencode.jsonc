@@ -121,6 +121,11 @@
     // path (write.ts:56), so these are the relative `../…/T/opencode/…` forms.
     { "action": "edit", "resource": "**/T/opencode/**", "effect": "allow" },
     { "action": "edit", "resource": "**/tmp/opencode/**", "effect": "allow" },
+    { "action": "edit", "resource": "/usr/lib/*", "effect": "ask" },
+    { "action": "edit", "resource": "~/.local/lib/*", "effect": "ask" },
+    { "action": "edit", "resource": "~/.local/softwarefromsource/*", "effect": "ask" },
+    { "action": "edit", "resource": "~/.cargo/registry/src/*", "effect": "ask" },
+    { "action": "edit", "resource": "~/.cargo/git/checkouts/*", "effect": "ask" },
     { "action": "edit", "resource": ".git", "effect": "deny" },
     { "action": "edit", "resource": ".git/**", "effect": "deny" },
     { "action": "edit", "resource": "**/.git", "effect": "deny" },
@@ -131,6 +136,7 @@
     { "action": "external_directory", "resource": "/opt/homebrew/opt/*", "effect": "allow" },
     { "action": "external_directory", "resource": "/opt/homebrew/share/man/*", "effect": "allow" },
     { "action": "external_directory", "resource": "/opt/homebrew/man/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "/usr/lib/*", "effect": "allow" },
     { "action": "external_directory", "resource": "/usr/share/man/*", "effect": "allow" },
     { "action": "external_directory", "resource": "/usr/local/share/man/*", "effect": "allow" },
     { "action": "external_directory", "resource": "/usr/local/man/*", "effect": "allow" },
@@ -143,8 +149,12 @@
     { "action": "external_directory", "resource": "~/.config/opencode/*", "effect": "allow" },
     { "action": "external_directory", "resource": "~/signifyd_github/*", "effect": "allow" },
     { "action": "external_directory", "resource": "~/softwarefromsource/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/.local/lib/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/.local/softwarefromsource/*", "effect": "allow" },
     { "action": "external_directory", "resource": "~/org/*", "effect": "allow" },
     { "action": "external_directory", "resource": "~/.cache/go/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/.cargo/registry/src/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/.cargo/git/checkouts/*", "effect": "allow" },
     // AGENTS.md-designated scratch dirs (permission-guard allows scratch writes). The `*`
     // glob is dotall, so one rule per root covers all nested depths.
     { "action": "external_directory", "resource": "/tmp/opencode/*", "effect": "allow" },

@@ -1,0 +1,22 @@
+---
+- name: Set up the CachyOS workstation
+  hosts: localhost
+  connection: local
+  become: true
+  vars:
+    ansible_python_interpreter: /usr/bin/python3
+    opencode_tailnet_port: "49375"
+
+  pre_tasks:
+    - name: Check the platform
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.os_family == "Archlinux"
+        fail_msg: This playbook requires CachyOS or another Arch-based Linux system.
+      tags: always
+
+  roles:
+    - role: firewall
+      tags: [firewall, networking]
+    - role: opencode_tailnet
+      tags: [opencode, networking]

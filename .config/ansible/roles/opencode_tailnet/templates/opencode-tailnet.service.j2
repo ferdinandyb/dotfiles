@@ -1,0 +1,7 @@
+[Unit]
+Description=Forward the Tailscale listener to OpenCode
+BindsTo=opencode-tailnet.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd 127.0.0.1:49374
+DynamicUser=yes

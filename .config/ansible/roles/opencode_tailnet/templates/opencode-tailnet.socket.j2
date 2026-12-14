@@ -1,0 +1,10 @@
+[Unit]
+Description=OpenCode listener on Tailscale
+
+[Socket]
+ListenStream={{ opencode_tailnet_port }}
+BindIPv6Only=both
+BindToDevice=tailscale0
+
+[Install]
+WantedBy=sys-subsystem-net-devices-tailscale0.device

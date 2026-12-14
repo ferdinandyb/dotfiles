@@ -1,0 +1,63 @@
+---
+- name: Install firewalld
+  community.general.pacman:
+    name: firewalld
+    state: present
+  register: firewalld_package
+
+- name: Configure firewalld
+  when: not ansible_check_mode or not firewalld_package.changed
+  module_defaults:
+    ansible.posix.firewalld:
+      permanent: true
+      immediate: "{{ not ansible_check_mode }}"
+      offline: true
+      state: enabled
+  block:
+    - name: Disable SSH in the public zone
+      ansible.posix.firewalld:
+        zone: public
+        service: ssh
+        state: disabled
+
+    - name: Allow direct Tailscale connections
+      ansible.posix.firewalld:
+        zone: public
+        port: 41641/udp
+
+    - name: Create the Tailscale zone
+      ansible.posix.firewalld:
+        zone: tailscale
+        state: present
+        immediate: false
+      register: tailscale_zone
+
+    - name: Check whether firewalld loaded the Tailscale zone
+      ansible.builtin.command: firewall-cmd --info-zone=tailscale
+      register: runtime_zone
+      changed_when: false
+      failed_when: false
+
+    - name: Enable firewalld and load the Tailscale zone
+      ansible.builtin.systemd_service:
+        name: firewalld.service
+        enabled: true
+        state: "{{ 'reloaded' if runtime_zone.rc | default(0) != 0 else 'started' }}"
+
+    - name: Configure the Tailscale zone
+      when: not ansible_check_mode or not tailscale_zone.changed
+      block:
+        - name: Allow SSH over Tailscale
+          ansible.posix.firewalld:
+            zone: tailscale
+            service: ssh
+
+        - name: Allow OpenCode over Tailscale
+          ansible.posix.firewalld:
+            zone: tailscale
+            port: "{{ opencode_tailnet_port }}/tcp"
+
+        - name: Assign tailscale0 to the Tailscale zone
+          ansible.posix.firewalld:
+            zone: tailscale
+            interface: tailscale0

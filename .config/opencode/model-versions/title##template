@@ -1,0 +1,5 @@
+{% if yadm.os == "Darwin" %}
+google-vertex/gemini-3.5-flash-lite#low
+{% else %}
+openai/gpt-6-luna
+{% endif %}

@@ -1,0 +1,5 @@
+{% if yadm.os == "Darwin" %}
+google-vertex/gemini-4-neon#xhigh
+{% else %}
+openai/gpt-6.2-sol#max
+{% endif %}

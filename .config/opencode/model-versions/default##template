@@ -1,0 +1,5 @@
+{% if yadm.os == "Darwin" %}
+amazon-bedrock/us.openai.gpt-6.2-sol
+{% else %}
+openai/gpt-6.2-sol
+{% endif %}

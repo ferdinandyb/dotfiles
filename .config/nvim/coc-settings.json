@@ -1,5 +1,7 @@
 {
     "diagnostic.displayByAle": false,
     "suggest.noselect": false,
-    "inlayHint.display": false
+    "inlayHint.display": false,
+    "zig.zls.path": "zls",
+    "zig.zls.checkForUpdate": false
 }

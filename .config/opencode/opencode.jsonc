@@ -194,7 +194,7 @@
           "client_id": "1601185624273.8899143856786",
           "redirect_uri": "http://localhost:3118/callback",
         },
-        "disabled": false,
+        "disabled": {file:mcps/slack},
       },
     },
   },

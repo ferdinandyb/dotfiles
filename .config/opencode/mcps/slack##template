@@ -1,0 +1,5 @@
+{% if yadm.os == "Darwin" %}
+false
+{% else %}
+true
+{% endif %}

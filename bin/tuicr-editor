@@ -1,5 +1,4 @@
 #!/bin/sh
-# Wrapper named "nvim" so tuicr passes +<line> <file>.
 # Routes into project Neovim via tmux when available; always falls back to a
 # local terminal editor inside tuicr if anything fails.
 

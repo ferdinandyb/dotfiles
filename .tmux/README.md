@@ -54,7 +54,7 @@ pane, then the same tmux session, then the most recently active window. In Neovi
 `:ProjectBind opencode|tuicr` pins a specific pane manually, and
 `<leader>ac` sends `tuicr` review comments to the project's OpenCode session.
 
-`tuicr` uses `~/.local/lib/tuicr-editor/nvim` so `e` passes `+<line> <file>`,
+`tuicr` uses `~/bin/tuicr-editor` so `e` passes `+<line> <file>`,
 routes to the worktree's Neovim in tmux (spawning it if needed), and falls back
 to `$EDITOR`/`nvim` inside `tuicr` on any failure or outside tmux. See
 `~/.config/agents/ai-assistance.md` for the full workflow reference.

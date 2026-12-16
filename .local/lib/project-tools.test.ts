@@ -33,7 +33,7 @@ test("isolated tmux: editor handoff, pinned cross-repo opens, tie-break, title p
   const file = path.join(a, "file 'quoted'.txt")
   const fileB = path.join(b, "spawned.txt")
   const editorSocket = path.join(temp, "nvim.sock")
-  const wrapper = path.join(homedir(), ".local/lib/tuicr-editor/nvim")
+  const wrapper = path.join(homedir(), "bin/tuicr-editor")
   const snapshotDir = path.join(realpathSync(tmpdir()), "tuicr", "snapshots", `test-${process.pid}`)
   const snapshotFile = path.join(snapshotDir, "pr-snap.txt")
   const git = (args: string[], cwd: string) => {
@@ -201,7 +201,7 @@ test("isolated tmux: editor handoff, pinned cross-repo opens, tie-break, title p
     tmux(socket, ["move-window", "-s", editorPane, "-t", "tools:9"])
     expect(resolve(socket, "nvim", a).pane).toBe(editorPane)
 
-    // 4. tuicr-editor/nvim: routes +3 into tmux Neovim, AND falls back both outside tmux and inside tmux on failure without stealing focus.
+    // 4. tuicr-editor: routes +3 into tmux Neovim, AND falls back both outside tmux and inside tmux on failure without stealing focus.
     const routeRes = spawnSync(wrapper, ["+3", file], {
       encoding: "utf8",
       env: { ...process.env, TMUX: `${socket},1,0`, TMUX_PANE: shell, PROJECT_TOOLS_TMUX_SOCKET: socket },
@@ -210,7 +210,7 @@ test("isolated tmux: editor handoff, pinned cross-repo opens, tie-break, title p
     expect(remote("line('.')")).toBe("3")
 
     const fallbackLog = path.join(temp, "fallback.log")
-    const fakeEditor = path.join(temp, "fake-editor.sh")
+    const fakeEditor = path.join(temp, "nvim")
     writeFileSync(fakeEditor, `#!/bin/sh\nprintf '%s\\n' "$@" > ${JSON.stringify(fallbackLog)}\n`, { mode: 0o755 })
 
     // In-tmux fallback (dirty buffer + autowrite causes project-tools editor to fail -> fallback runs while keeping focus on shell pane).
@@ -227,12 +227,12 @@ test("isolated tmux: editor handoff, pinned cross-repo opens, tie-break, title p
     expect(remote("&modified")).toBe("1")
     remote("execute('setlocal nomodified | set noautowrite')")
 
-    // Out-of-tmux fallback.
-    const envNoTmux = { ...process.env, EDITOR: fakeEditor }
+    // Outside tmux, fall back to nvim if EDITOR points back to the wrapper.
+    const envNoTmux = { ...process.env, EDITOR: wrapper, PATH: `${temp}${path.delimiter}${process.env.PATH}` }
     delete envNoTmux.TMUX
     delete envNoTmux.TMUX_PANE
     delete envNoTmux.PROJECT_TOOLS_TMUX_SOCKET
-    const fbRes = spawnSync(wrapper, ["+1", file], { encoding: "utf8", env: envNoTmux })
+    const fbRes = spawnSync(wrapper, ["+1", file], { encoding: "utf8", env: envNoTmux, timeout: 5000 })
     expect(fbRes.status, fbRes.stderr).toBe(0)
     expect(readFileSync(fallbackLog, "utf8").trim().split("\n")).toEqual(["+1", file])
 

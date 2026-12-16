@@ -80,9 +80,10 @@ cancels); referenced `@file` paths are attached natively with `-f`.
 
 ## Fallbacks
 
-- **`tuicr` editor (`~/.local/lib/tuicr-editor/nvim`)**: outside tmux, or if
-  `project-tools` fails for any reason, falls back to `exec "${EDITOR:-nvim}"`
-  directly inside `tuicr`'s terminal with the same `+<line> <file>` arguments.
+- **`tuicr` editor (`~/bin/tuicr-editor`)**: outside tmux, or if `project-tools`
+  fails, passes the same `+<line> <file>` arguments to `$EDITOR` inside the
+  `tuicr` terminal. It uses `nvim` if `$EDITOR` is unset or points to the
+  wrapper itself.
 - **`opencode.nvim`**: outside tmux or if `project-tools` fails, falls back to
   `opencode.nvim`'s built-in resolver and creates a session automatically if
   none exists.

@@ -25,6 +25,6 @@ fi
 
 fallback="${EDITOR:-nvim}"
 case "$fallback" in
-  *tuicr-editor/nvim*) fallback="nvim" ;;
+  tuicr-editor|*/tuicr-editor) fallback="nvim" ;;
 esac
 exec "$fallback" "$@"

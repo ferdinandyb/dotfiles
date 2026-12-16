@@ -147,6 +147,7 @@
     { "action": "external_directory", "resource": "/System/Volumes/Preboot/Cryptexes/App/usr/share/man/*", "effect": "allow" },
     { "action": "external_directory", "resource": "~/.opencode/plan/*", "effect": "allow" },
     { "action": "external_directory", "resource": "~/.config/opencode/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/.local/share/opencode/tool-output/*", "effect": "allow" },
     { "action": "external_directory", "resource": "~/signifyd_github/*", "effect": "allow" },
     { "action": "external_directory", "resource": "~/softwarefromsource/*", "effect": "allow" },
     { "action": "external_directory", "resource": "~/.local/lib/*", "effect": "allow" },

@@ -615,6 +615,24 @@ describe("prompt building, context extraction, and evaluator", () => {
     await evaluate(grepShellOutput)
     expect(grepShellOutput.effect).toBe("allow")
 
+    const toolOutput = "~/.local/share/opencode/tool-output"
+    for (const [target, include, effect] of [
+      [toolOutput, "tool_example", "allow"],
+      [`${toolOutput}/tool_example`, undefined, "allow"],
+      [`${toolOutput}/..`, undefined, "ask"],
+      [`${toolOutput}-other`, undefined, "ask"],
+      [toolOutput, "*.pem", "deny"],
+    ] as const) {
+      const event = makeEvent({
+        action: "grep",
+        effect: "allow",
+        resources: ["foo"],
+        metadata: { path: target, include },
+      })
+      await evaluate(event)
+      expect(event.effect).toBe(effect)
+    }
+
     for (const secretRoot of ["~/.databricks", "~/.gradle", "~"]) {
       const ev = makeEvent({ action: "grep", effect: "allow", resources: ["."], metadata: { path: secretRoot } })
       await evaluate(ev)

@@ -1226,6 +1226,8 @@ export function createGuardEvaluator(deps: {
         await recordAudit("static", { reason: "searching secret/credential or .git path is denied" })
         return
       }
+      if (event.action === "grep" && isInside(realTarget, path.join(resolveReal(DATA_DIR), "tool-output"))) return
+
       // `grep` passes `--hidden`, so searching ~/.config/opencode root or data/state dirs would expose credential files.
       if (
         isInside(resolveReal(path.join(CONFIG_DIR, "service.json")), realTarget) ||

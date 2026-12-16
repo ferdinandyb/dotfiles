@@ -1,5 +1,6 @@
 import { describe, it, expect } from "bun:test"
 import fs from "node:fs"
+import os from "node:os"
 import path from "node:path"
 
 // ── what this guards ─────────────────────────────────────────────────────────
@@ -72,16 +73,19 @@ function stripJsonc(src: string): string {
 type Rule = { action: string; resource: string; effect: string }
 
 const CONFIG = path.resolve(import.meta.dir, "../opencode.jsonc")
-const config = JSON.parse(stripJsonc(fs.readFileSync(CONFIG, "utf8"))) as { permissions: Rule[] }
+const config = JSON.parse(
+  stripJsonc(fs.readFileSync(CONFIG, "utf8")).replace('"disabled": {file:mcps/slack}', '"disabled": false'),
+) as { permissions: Rule[] }
 
 const PATH_IGNORE_CASE = process.platform === "win32" || process.platform === "darwin"
 const SHELL_IGNORE_CASE = process.platform === "win32"
 
 // Mirror opencode's evaluate(): last matching rule wins; default "ask".
 const evaluate = (action: string, resource: string, ignoreCase: boolean): string =>
-  config.permissions.findLast(
-    (r) => wildcardMatch(action, r.action, false) && wildcardMatch(resource, r.resource, ignoreCase),
-  )?.effect ?? "ask"
+  config.permissions.findLast((rule) => {
+    const pattern = action === "shell" ? rule.resource : rule.resource.replace(/^~\//, `${os.homedir()}/`)
+    return wildcardMatch(action, rule.action, false) && wildcardMatch(resource, pattern, ignoreCase)
+  })?.effect ?? "ask"
 
 const evaluateRead = (p: string): string => evaluate("read", p, PATH_IGNORE_CASE)
 const evaluateEdit = (p: string): string => evaluate("edit", p, PATH_IGNORE_CASE)
@@ -163,6 +167,12 @@ describe("external_directory allows the scratch dirs, still asks elsewhere", () 
     "/var/folders/n0/f7xs46gn6j55vqyj_vx94dgh0000gp/T/notopencode/*",
     "/Users/bence.ferdinandy/elsewhere/*",
   ])("still asks %s", (p) => expect(evaluateExternalDir(p)).toBe("ask"))
+})
+
+it("allows the external tool-output directory but still asks for its parent", () => {
+  const dataDir = path.join(os.homedir(), ".local/share/opencode")
+  expect(evaluateExternalDir(path.join(dataDir, "tool-output", "*"))).toBe("allow")
+  expect(evaluateExternalDir(path.join(dataDir, "*"))).toBe("ask")
 })
 
 describe("edit allows scratch paths (relative and V2 absolute)", () => {

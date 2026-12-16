@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { spawnSync } from "node:child_process"
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import path from "node:path"
 import {
@@ -53,6 +53,7 @@ test("isolated tmux: editor handoff, pinned cross-repo opens, tie-break, title p
     if (result.status !== 0) throw new Error(result.stderr)
     return result.stdout.trim()
   }
+  const panePid = (pane: string) => Number(tmux(socket, ["display-message", "-p", "-t", pane, "#{pane_pid}"]))
 
   const origHome = process.env.HOME
   const origXdgData = process.env.XDG_DATA_HOME
@@ -60,6 +61,8 @@ test("isolated tmux: editor handoff, pinned cross-repo opens, tie-break, title p
     mkdirSync(a)
     mkdirSync(b)
     mkdirSync(snapshotDir, { recursive: true })
+    const fakeOpencode = path.join(temp, "opencode")
+    copyFileSync(Bun.which("sleep")!, fakeOpencode)
     git(["init", "--quiet"], a)
     git(["init", "--quiet"], b)
     writeFileSync(file, "first\nsecond\nthird\n")
@@ -74,7 +77,7 @@ test("isolated tmux: editor handoff, pinned cross-repo opens, tie-break, title p
     const base = spawnSync("tmux", ["-f", "/dev/null", "-S", socket, "new-session", "-d", "-s", "tools", "-c", a, "sleep", "60"], { encoding: "utf8" })
     if (base.status !== 0) throw new Error(base.stderr)
     const shell = tmux(socket, ["list-panes", "-F", "#{pane_id}"])
-    tmux(socket, ["new-session", "-d", "-s", "other", "-c", a, "sleep", "60"])
+    tmux(socket, ["new-session", "-d", "-s", "other", "-c", a, fakeOpencode, "60"])
     const otherSessionPane = tmux(socket, ["list-panes", "-t", "other", "-F", "#{pane_id}"])
 
     const lua = `vim.opt.runtimepath:prepend(${JSON.stringify(path.join(homedir(), ".vim"))}); vim.opt.runtimepath:append(${JSON.stringify(path.join(homedir(), ".local/share/nvim/plugged/opencode.nvim"))}); require('project_tools').setup()`
@@ -142,15 +145,19 @@ test("isolated tmux: editor handoff, pinned cross-repo opens, tie-break, title p
     remote("execute('cclose')")
 
     // 3. Tie-break order: same tmux session beats other session; remembered binding beats same session.
-    const ocSameSession = tmux(socket, ["new-window", "-d", "-P", "-F", "#{pane_id}", "-t", "tools:", "-c", a, "sleep", "60"])
+    const ocSameSession = tmux(socket, ["new-window", "-d", "-P", "-F", "#{pane_id}", "-t", "tools:", "-c", a, fakeOpencode, "60"])
     publish(socket, ocSameSession, "opencode", {
-      pid: process.pid, serverPID: 123, worktree: a, directory: a,
+      pid: panePid(ocSameSession), serverPID: 123, worktree: a, directory: a,
       sessionID: "ses_child", rootSessionID: "ses_same", parentID: "ses_same",
     })
     publish(socket, otherSessionPane, "opencode", {
-      pid: process.pid, serverPID: 123, worktree: a, directory: a,
+      pid: panePid(otherSessionPane), serverPID: 123, worktree: a, directory: a,
       sessionID: "ses_other", rootSessionID: "ses_other",
     })
+    publish(socket, shell, "opencode", { pid: panePid(ocSameSession), worktree: a })
+    expect(choices(socket, "opencode", a, editorPane).candidates).toHaveLength(2)
+    publish(socket, shell, "opencode", { pid: panePid(shell), worktree: a })
+    expect(choices(socket, "opencode", a, editorPane).candidates).toHaveLength(2)
     expect(choices(socket, "opencode", a, editorPane).selected?.pane).toBe(ocSameSession)
     const otherTarget = inventory(socket, "opencode").find(t => t.pane === otherSessionPane)!
     remember(socket, editorPane, otherTarget)
@@ -175,7 +182,7 @@ test("isolated tmux: editor handoff, pinned cross-repo opens, tie-break, title p
     tmux(socket, ["kill-pane", "-t", otherSessionPane])
 
     // Moving session to worktree b moves its lookup cleanly; worktree a auto-creates via POST /api/session.
-    publish(socket, ocSameSession, "opencode", { pid: process.pid, serverPID: 123, worktree: b, directory: b, sessionID: "ses_same", rootSessionID: "ses_same" })
+    publish(socket, ocSameSession, "opencode", { pid: panePid(ocSameSession), serverPID: 123, worktree: b, directory: b, sessionID: "ses_same", rootSessionID: "ses_same" })
     expect(directoryForPane(socket, ocSameSession)).toBe(b)
     expect(choices(socket, "opencode", a, editorPane).candidates).toHaveLength(0)
 
@@ -237,8 +244,8 @@ test("isolated tmux: editor handoff, pinned cross-repo opens, tie-break, title p
     expect(readFileSync(fallbackLog, "utf8").trim().split("\n")).toEqual(["+1", file])
 
     // 5. Auto-spawn Neovim (single-flight concurrent calls!) + title follows the calling OpenCode pane (not the first window) + empty-buffer quickfix opens first hit.
-    const ocSecond = tmux(socket, ["new-window", "-d", "-P", "-F", "#{pane_id}", "-t", "tools:", "-c", b, "sleep", "60"])
-    publish(socket, ocSecond, "opencode", { pid: process.pid, serverPID: 123, worktree: b, directory: b, sessionID: "ses_plan", rootSessionID: "ses_plan" })
+    const ocSecond = tmux(socket, ["new-window", "-d", "-P", "-F", "#{pane_id}", "-t", "tools:", "-c", b, fakeOpencode, "60"])
+    publish(socket, ocSecond, "opencode", { pid: panePid(ocSecond), serverPID: 123, worktree: b, directory: b, sessionID: "ses_plan", rootSessionID: "ses_plan" })
     tmux(socket, ["set-option", "-p", "-t", ocSameSession, "@opencode_title", "pr-14418"])
     tmux(socket, ["set-option", "-p", "-t", ocSecond, "@opencode_title", "plan-cont"])
     const [spawned1, spawned2] = await Promise.all([ensureNvim(socket, b, ocSecond), ensureNvim(socket, b, ocSecond)])
@@ -254,7 +261,7 @@ test("isolated tmux: editor handoff, pinned cross-repo opens, tie-break, title p
     syncWorktreeTitles(socket, b)
     expect(tmux(socket, ["show-options", "-p", "-qv", "-t", spawned1.pane, "@project_title"])).toBe("plan-renamed(nvim)")
     // Starting a new session (/new) in the same OpenCode pane preserves pairing via live PID.
-    publish(socket, ocSecond, "opencode", { pid: process.pid, serverPID: 123, worktree: b, directory: b, sessionID: "ses_plan_v2", rootSessionID: "ses_plan_v2" })
+    publish(socket, ocSecond, "opencode", { pid: panePid(ocSecond), serverPID: 123, worktree: b, directory: b, sessionID: "ses_plan_v2", rootSessionID: "ses_plan_v2" })
     expect(choices(socket, "opencode", b, spawned1.pane).selected?.pane).toBe(ocSecond)
     syncWorktreeTitles(socket, b)
     expect(tmux(socket, ["show-options", "-p", "-qv", "-t", spawned1.pane, "@project_title"])).toBe("plan-renamed(nvim)")
@@ -291,11 +298,17 @@ test("isolated tmux: editor handoff, pinned cross-repo opens, tie-break, title p
     // Manually launched tuicr (no @project_title) must not receive a stale @project_title; managed tuicr refreshes on re-pair.
     syncWorktreeTitles(socket, a)
     expect(tmux(socket, ["show-options", "-p", "-qv", "-t", reviewPane, "@project_title"])).toBe("")
-    const ocA = tmux(socket, ["new-window", "-d", "-P", "-F", "#{pane_id}", "-t", "tools:", "-c", a, "sleep", "60"])
-    publish(socket, ocA, "opencode", { pid: process.pid, serverPID: 123, worktree: a, directory: a, sessionID: "ses_a", rootSessionID: "ses_a" })
+    const ocA = tmux(socket, ["new-window", "-d", "-P", "-F", "#{pane_id}", "-t", "tools:", "-c", a, fakeOpencode, "60"])
+    tmux(socket, ["set-option", "-p", "-t", ocA, "@project_opencode", JSON.stringify({
+      pid: panePid(ocA), serverPID: 123, worktree: a, directory: a,
+      sessionID: "ses_a", rootSessionID: "ses_a", stamp: "stale timestamp",
+    })])
     tmux(socket, ["set-option", "-p", "-t", ocA, "@opencode_title", "rev-a"])
     tmux(socket, ["set-option", "-p", "-t", reviewPane, "@project_title", "old(tc)"])
-    resolve(socket, "opencode", a, reviewPane, ocA)
+    expect(show(socket, "tuicr", a, ocA, { shouldFocus: false }).pane).toBe(reviewPane)
+    const returnBinding = tmux(socket, ["show-options", "-p", "-qv", "-t", reviewPane, "@project_binding_opencode"])
+    expect(JSON.parse(returnBinding).pane).toBe(ocA)
+    expect(show(socket, "opencode", a, reviewPane, { shouldFocus: false }).pane).toBe(ocA)
     expect(tmux(socket, ["show-options", "-p", "-qv", "-t", reviewPane, "@project_title"])).toBe("rev-a(tc)")
     // Worktree b must NOT pick up worktree a's active review.
     expect(() => resolveReview(socket, b, shell, { activeOnly: true })).toThrow()
@@ -367,7 +380,7 @@ test("isolated tmux: editor handoff, pinned cross-repo opens, tie-break, title p
     git(["add", "--", "committed.txt"], reviewWorktree)
     git(["-c", "user.name=Project tools test", "-c", "user.email=project-tools@example.invalid", "commit", "-qm", "moved worktree commit"], reviewWorktree)
     publish(socket, ocSameSession, "opencode", {
-      pid: process.pid, serverPID: 123, worktree: reviewWorktree, directory: reviewWorktree,
+      pid: panePid(ocSameSession), serverPID: 123, worktree: reviewWorktree, directory: reviewWorktree,
       sessionID: "ses_same", rootSessionID: "ses_same",
     })
     const reviewDirectory = directoryForPane(socket, ocSameSession)

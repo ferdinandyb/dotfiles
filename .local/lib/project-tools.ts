@@ -200,8 +200,9 @@ function selectTarget<T extends RecordData & { pane: string; tmux_session: strin
 type LiveOpencode = RecordData & { pane: string; tmux_session: string; activity: number; opencode_title: string }
 
 function liveOpencodeIn(panes: PaneRow[], root: string): LiveOpencode[] {
+  const procs = processTable()
   return panes.flatMap(row =>
-    row.opencode && alive(row.opencode) && row.opencode.worktree === root
+    row.opencode && row.opencode.worktree === root && opencodeInPane(row.opencode.pid, row.pane_pid, procs)
       ? [{ ...row.opencode, pane: row.pane, tmux_session: row.tmux_session, activity: row.activity, opencode_title: row.opencode_title }]
       : [],
   )
@@ -225,7 +226,7 @@ export function worktreeLabel(
 
 export function publish(socket: string | undefined, pane: string, kind: "nvim" | "opencode", data: RecordData) {
   if (!/^%\d+$/.test(pane)) throw new Error("Missing explicit tmux pane")
-  const value = { ...data, stamp: processStamp(data.pid) }
+  const value = kind === "nvim" ? { ...data, stamp: processStamp(data.pid) } : data
   tmux(socket, ["set-option", "-p", "-t", pane, `@project_${kind}`, JSON.stringify(value)])
   const resumable = data.rootSessionID || data.sessionID
   if (kind === "opencode" && resumable) {
@@ -294,16 +295,22 @@ function processTable() {
   return table
 }
 
-function ownerPane(pid: number, byPanePid: Map<number, PaneRow>, procs: Map<number, { ppid: number; comm: string }>) {
+function ownerPane<T>(pid: number, byPanePid: Map<number, T>, procs: ReturnType<typeof processTable>) {
   let current = pid
   for (let depth = 0; depth < 32 && current > 1; depth++) {
     const pane = byPanePid.get(current)
-    if (pane) return pane
+    if (pane !== undefined) return pane
     const next = procs.get(current)?.ppid
     if (!next || next === current) break
     current = next
   }
   return undefined
+}
+
+function opencodeInPane(pid: number, panePid: number, procs = processTable()) {
+  const comm = procs.get(pid)?.comm
+  return !!comm && path.basename(comm) === "opencode"
+    && ownerPane(pid, new Map([[panePid, panePid]]), procs) === panePid
 }
 
 function readSessionMeta(file: string): { repo_path?: string; is_pr: boolean } {
@@ -360,20 +367,23 @@ function tuicrInventory(panes: PaneRow[]): Target[] {
 export function inventory(socket: string | undefined, kind: Kind): Target[] {
   const panes = listPanes(socket)
   if (kind === "tuicr") return tuicrInventory(panes)
+  const procs = kind === "opencode" ? processTable() : undefined
   return panes.flatMap(pane => {
     const data = kind === "nvim" ? pane.nvim : pane.opencode
-    if (!data || !alive(data)) return []
-    if (kind === "nvim" && (!data.socket || !existsSync(data.socket))) return []
+    if (!data) return []
+    if (kind === "opencode" && !opencodeInPane(data.pid, pane.pane_pid, procs)) return []
+    if (kind === "nvim" && (!alive(data) || !data.socket || !existsSync(data.socket))) return []
     return [{ ...data, pane: pane.pane, window: pane.window, tmux_session: pane.tmux_session, activity: pane.activity, kind }]
   })
 }
 
 export function directoryForPane(socket: string | undefined, pane: string) {
-  const fmt = ["#{@project_nvim}", "#{@project_opencode}", "#{pane_current_command}", "#{pane_current_path}"].join(SEP)
-  const [nvimRaw, ocRaw, command, cwd] = tmux(socket, ["display-message", "-p", "-t", pane, fmt]).split(SEP)
-  for (const data of [parseJson<RecordData>(nvimRaw), parseJson<RecordData>(ocRaw)]) {
-    if (data && alive(data) && data.worktree) return data.directory || data.worktree
-  }
+  const fmt = ["#{@project_nvim}", "#{@project_opencode}", "#{pane_pid}", "#{pane_current_command}", "#{pane_current_path}"].join(SEP)
+  const [nvimRaw, ocRaw, panePid, command, cwd] = tmux(socket, ["display-message", "-p", "-t", pane, fmt]).split(SEP)
+  const nvim = parseJson<RecordData>(nvimRaw)
+  if (nvim?.worktree && alive(nvim)) return nvim.directory || nvim.worktree
+  const opencode = parseJson<RecordData>(ocRaw)
+  if (opencode?.worktree && opencodeInPane(opencode.pid, Number(panePid))) return opencode.directory || opencode.worktree
   if (command === "tuicr") {
     const reviews = inventory(socket, "tuicr").filter(target => target.pane === pane && target.worktree)
     if (reviews.length === 1 && reviews[0].worktree) return reviews[0].worktree
@@ -408,11 +418,12 @@ function pairOpencode(
 ) {
   if (!from || from === targetPane) return false
   let raw = ""
-  try { raw = tmux(socket, ["display-message", "-p", "-t", from, `#{@project_opencode}${SEP}#{@opencode_title}`]) }
+  const fmt = ["#{@project_opencode}", "#{@opencode_title}", "#{pane_pid}"].join(SEP)
+  try { raw = tmux(socket, ["display-message", "-p", "-t", from, fmt]) }
   catch { return false }
-  const [ocRaw, title] = raw.split(SEP)
+  const [ocRaw, title, panePid] = raw.split(SEP)
   const data = parseJson<RecordData>(ocRaw)
-  if (!data || !alive(data) || data.worktree !== root) return false
+  if (!data || data.worktree !== root || !opencodeInPane(data.pid, Number(panePid))) return false
   try {
     tmux(socket, ["set-option", "-p", "-t", targetPane, "@project_binding_opencode",
       JSON.stringify({ pane: from, identity: identity(data), pid: data.pid, worktree: root })])

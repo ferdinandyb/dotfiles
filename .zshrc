@@ -17,7 +17,18 @@ if [ "$SYSTEMDUSERENVLOADED" != 1 ]; then
 			done <$file
 		done
 	else
-		eval "$(systemctl --user show-environment | sed 's/^/export /')"
+		() {
+			local user_env
+			local generator=/usr/lib/systemd/user-environment-generators/30-systemd-environment-d-generator
+
+			if ! user_env=$(systemctl --user show-environment 2>/dev/null); then
+				[[ -x $generator ]] || return
+				user_env=$("$generator") || return
+			fi
+
+			setopt localoptions allexport
+			eval "$user_env"
+		}
 	fi
 fi
 

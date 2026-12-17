@@ -1,9 +1,0 @@
-[Unit]
-Description=vdirsyncer sync
-
-[Service]
-ExecStart=vdirsyncer sync
-Type=oneshot
-
-[Install]
-WantedBy=default.target

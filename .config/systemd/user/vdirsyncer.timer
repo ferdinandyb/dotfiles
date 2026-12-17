@@ -1,9 +1,0 @@
-[Unit]
-Description=Run vdirsyncersync every 15 min  and on boot
-
-[Timer]
-OnBootSec=2min
-OnUnitActiveSec=5min
-
-[Install]
-WantedBy=timers.target

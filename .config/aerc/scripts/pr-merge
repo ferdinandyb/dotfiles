@@ -1,68 +1,133 @@
 #!/bin/bash
 set -euo pipefail
 
-pr_url=$("$(dirname "$0")/pr-url")
+confirm_merge() {
+	local title=$1 action=$2 answer
+	exec </dev/tty
+	printf '%s\n%s\n%s this PR? [y/N] ' "$title" "$pr_url" "$action"
+	IFS= read -r answer
+	if [[ $answer != [yY] && $answer != [yY][eE][sS] ]]; then
+		printf 'Cancelled.\n'
+		exit 0
+	fi
+}
 
-for i in 1 2 3 4 5; do
-	pr=$(gh api graphql --hostname github.com -f url="$pr_url" -f query='
-		query($url: URI!) {
-			resource(url: $url) {
-				... on PullRequest {
-					id title state isDraft mergeStateStatus headRefOid
-					isMergeQueueEnabled isInMergeQueue
-					repository { viewerDefaultMergeMethod }
+merge_github() {
+	local i pr action merge_flag='' head_sha pr_id
+	for i in 1 2 3 4 5; do
+		pr=$(gh api graphql --hostname github.com -f url="$pr_url" -f query='
+			query($url: URI!) {
+				resource(url: $url) {
+					... on PullRequest {
+						id title state isDraft mergeStateStatus headRefOid
+						isMergeQueueEnabled isInMergeQueue
+						repository { viewerDefaultMergeMethod }
+					}
 				}
-			}
-		}' --jq '.data.resource' </dev/null)
-	jq -e '.state == "OPEN" and .isDraft == false and .isInMergeQueue == false and .mergeStateStatus == "UNKNOWN"' <<< "$pr" >/dev/null || break
-	(( i < 5 )) && sleep 1
-done
-if ! jq -e 'type == "object" and (.id | type == "string")' <<< "$pr" >/dev/null; then
-	printf 'Cannot access PR: %s\n' "$pr_url" >&2
-	exit 1
-fi
-if jq -e '.isInMergeQueue' <<< "$pr" >/dev/null; then
-	printf 'Already queued: %s\n' "$pr_url"
-	exit 0
-fi
-if ! jq -e '.state == "OPEN" and .isDraft == false and (.mergeStateStatus == "CLEAN" or .mergeStateStatus == "HAS_HOOKS")' <<< "$pr" >/dev/null; then
-	printf 'PR is not ready: %s\n' "$(jq -c '{state,isDraft,mergeStateStatus}' <<< "$pr")" >&2
-	exit 1
-fi
+			}' --jq '.data.resource' </dev/null)
+		jq -e '.state == "OPEN" and .isDraft == false and .isInMergeQueue == false and .mergeStateStatus == "UNKNOWN"' <<< "$pr" >/dev/null || break
+		(( i < 5 )) && sleep 1
+	done
+	if ! jq -e 'type == "object" and (.id | type == "string")' <<< "$pr" >/dev/null; then
+		printf 'Cannot access PR: %s\n' "$pr_url" >&2
+		exit 1
+	fi
+	if jq -e '.isInMergeQueue' <<< "$pr" >/dev/null; then
+		printf 'Already queued: %s\n' "$pr_url"
+		exit 0
+	fi
+	if ! jq -e '.state == "OPEN" and .isDraft == false and (.mergeStateStatus == "CLEAN" or .mergeStateStatus == "HAS_HOOKS")' <<< "$pr" >/dev/null; then
+		printf 'PR is not ready: %s\n' "$(jq -c '{state,isDraft,mergeStateStatus}' <<< "$pr")" >&2
+		exit 1
+	fi
 
-merge_flag=''
-if jq -e '.isMergeQueueEnabled' <<< "$pr" >/dev/null; then
-	action='Queue'
-else
-	case $(jq -r '.repository.viewerDefaultMergeMethod' <<< "$pr") in
-		MERGE) action='Merge'; merge_flag='--merge' ;;
-		REBASE) action='Rebase and merge'; merge_flag='--rebase' ;;
-		SQUASH) action='Squash and merge'; merge_flag='--squash' ;;
+	if jq -e '.isMergeQueueEnabled' <<< "$pr" >/dev/null; then
+		action='Queue'
+	else
+		case $(jq -r '.repository.viewerDefaultMergeMethod' <<< "$pr") in
+			MERGE) action='Merge'; merge_flag='--merge' ;;
+			REBASE) action='Rebase and merge'; merge_flag='--rebase' ;;
+			SQUASH) action='Squash and merge'; merge_flag='--squash' ;;
+			*)
+				printf 'GitHub did not report a supported merge method for %s.\n' "$pr_url" >&2
+				exit 1
+				;;
+		esac
+	fi
+
+	head_sha=$(jq -er '.headRefOid' <<< "$pr")
+	confirm_merge "$(jq -r '.title' <<< "$pr")" "$action"
+	if [[ -n $merge_flag ]]; then
+		gh pr merge "$pr_url" --match-head-commit "$head_sha" "$merge_flag"
+	else
+		pr_id=$(jq -er '.id' <<< "$pr")
+		gh api graphql --hostname github.com --silent -f id="$pr_id" -f head="$head_sha" -f query='
+			mutation($id: ID!, $head: GitObjectID!) {
+				enqueuePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head}) {
+					clientMutationId
+				}
+			}' </dev/null
+	fi
+}
+
+forgejo_api() {
+	local token=$1 response status
+	shift
+	response=$(printf 'Authorization: token %s\n' "$token" |
+		curl -q --silent --show-error --max-time 30 --proto '=https' --header @- \
+			--write-out '\n%{response_code}' "$@") || return
+	status=${response##*$'\n'}
+	if [[ $status != 200 ]]; then
+		printf 'Forgejo API returned HTTP %s: %s\n' "$status" "${response%$'\n'*}" >&2
+		return 1
+	fi
+	printf '%s' "${response%$'\n'*}"
+}
+
+merge_forgejo() {
+	local base_url pr_path api_url token_entry token pr action method head_sha title body
+	base_url=${pr_url%/*/*/pulls/*}
+	pr_path=${pr_url#"$base_url/"}
+	api_url="$base_url/api/v1/repos/$pr_path"
+
+	token_entry=${base_url#https://}
+	if ! token=$(pass show "$token_entry" </dev/null | sed -n '1p') || [[ ! $token =~ ^[A-Za-z0-9_-]+$ ]]; then
+		printf 'Store the Forgejo token on the first line of password-store entry %s.\n' "$token_entry" >&2
+		exit 1
+	fi
+
+	pr=$(forgejo_api "$token" "$api_url")
+	if ! jq -e '.state == "open" and .draft == false and .mergeable == true' <<< "$pr" >/dev/null; then
+		printf 'PR is not ready: %s\n' "$(jq -c '{state,draft,mergeable}' <<< "$pr")" >&2
+		exit 1
+	fi
+
+	method=$(jq -r '.base.repo | if .allow_rebase == true then "rebase" else .default_merge_style end' <<< "$pr")
+	case "$method" in
+		rebase) action='Rebase then fast-forward' ;;
+		merge) action='Merge' ;;
+		rebase-merge) action='Rebase then create merge commit for' ;;
+		squash) action='Squash and merge' ;;
+		fast-forward-only) action='Fast-forward' ;;
 		*)
-			printf 'GitHub did not report a supported merge method for %s.\n' "$pr_url" >&2
+			printf 'Forgejo did not report a supported merge method for %s.\n' "$pr_url" >&2
 			exit 1
 			;;
 	esac
-fi
+	if ! head_sha=$(jq -er '.head.sha | strings | select(test("^[a-f0-9]{40}([a-f0-9]{24})?\\z"))' <<< "$pr"); then
+		printf 'Forgejo did not report a valid head commit for %s.\n' "$pr_url" >&2
+		exit 1
+	fi
+	title=$(jq -er '.title | strings | gsub("[[:cntrl:]]"; " ")' <<< "$pr")
 
-exec </dev/tty
-head_sha=$(jq -er '.headRefOid' <<< "$pr")
-printf '%s\n%s\n%s this PR? [y/N] ' "$(jq -r '.title' <<< "$pr")" "$pr_url" "$action"
-IFS= read -r answer
-if [[ $answer != [yY] && $answer != [yY][eE][sS] ]]; then
-	printf 'Cancelled.\n'
-	exit 0
-fi
+	confirm_merge "$title" "$action"
+	body=$(jq -nc --arg method "$method" --arg sha "$head_sha" '{Do: $method, head_commit_id: $sha}')
+	forgejo_api "$token" --json "$body" "$api_url/merge" >/dev/null
+}
 
-if [[ -n $merge_flag ]]; then
-	gh pr merge "$pr_url" --match-head-commit "$head_sha" "$merge_flag"
-else
-	pr_id=$(jq -er '.id' <<< "$pr")
-	gh api graphql --hostname github.com --silent -f id="$pr_id" -f head="$head_sha" -f query='
-		mutation($id: ID!, $head: GitObjectID!) {
-			enqueuePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head}) {
-				clientMutationId
-			}
-		}' </dev/null
-fi
+pr_url=$("$(dirname "$0")/pr-url")
+case "$pr_url" in
+	https://github.com/*) merge_github ;;
+	*) merge_forgejo ;;
+esac
 printf 'Done: %s\n' "$pr_url"

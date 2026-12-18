@@ -94,9 +94,9 @@ EOF
 }
 
 email example/repo/issues/42@github.com
-reject 'Not a GitHub PR notification email'
+reject 'Not a PR notification'
 printf 'From: Someone <sender@example.com>\nMessage-ID: <example/repo/pull/42@github.com>\n\n' > "$EMAIL_FILE"
-reject 'Not a GitHub PR notification email'
+reject 'Not a PR notification'
 
 email
 ready=$PR_JSON
@@ -157,4 +157,69 @@ expect {
 expect eof
 exit [lindex [wait] 3]
 EOF
+
+export FORGEJO_BASE_URL=https://git.vpn.ferdinandy.com
+export FORGEJO_API="$FORGEJO_BASE_URL/api/v1/repos/example/repo/pulls/42"
+forgejo_url="$FORGEJO_BASE_URL/example/repo/pulls/42"
+
+pass() {
+	[[ $# == 2 && $1 == show && $2 == git.vpn.ferdinandy.com ]] || return 2
+	printf 'fake-token\nToken metadata\n'
+}
+curl() {
+	local auth
+	IFS= read -r auth
+	[[ $auth == 'Authorization: token fake-token' && $1 == -q ]] || return 2
+	case "${!#}" in
+		"$FORGEJO_API") printf '%s\n200' "$PR_JSON" ;;
+		"$FORGEJO_API/merge")
+			shift "$(( $# - 3 ))"
+			[[ $1 == --json ]] || return 2
+			jq -e '.head_commit_id == "0123456789abcdef0123456789abcdef01234567"' <<< "$2" >/dev/null || return 2
+			jq -er '.Do' <<< "$2" > "$MERGE_LOG" || return 2
+			if [[ ${FORGEJO_STALE:-} ]]; then
+				printf '{"message":"head out of date"}\n409'
+			else
+				printf '\n200'
+			fi
+			;;
+		*) return 2 ;;
+	esac
+}
+export -f pass curl
+
+forgejo_email() {
+	printf 'From: Forgejo <%s>\nX-Forgejo-Issue-Link: %s\n\n' \
+		"${2:-noreply@ferdinandy.com}" "${1:-$forgejo_url}" > "$EMAIL_FILE"
+}
+
+rm -f "$MERGE_LOG"
+forgejo_email https://other.example.com/example/repo/pulls/42
+reject 'Not a PR notification'
+forgejo_email "$FORGEJO_BASE_URL/example/repo/issues/42"
+reject 'Not a PR notification'
+forgejo_email "$forgejo_url" attacker@example.org
+reject 'Not a PR notification'
+
+forgejo_email
+export PR_JSON="$(jq -nc --arg sha "$sha" '{
+	title:"Example PR", state:"open", draft:false, mergeable:true, head:{sha:$sha},
+	base:{repo:{allow_rebase:true, default_merge_style:"squash"}}
+}')"
+ready=$PR_JSON
+export PR_JSON="$(jq -c '.mergeable = false' <<< "$ready")"
+reject 'PR is not ready'
+export PR_JSON="$(jq -c '.head.sha = null' <<< "$ready")"
+reject 'Forgejo did not report a valid head commit'
+export PR_JSON=$ready
+confirm 'Rebase then fast-forward' n 'Cancelled.'
+[[ ! -e $MERGE_LOG ]]
+confirm 'Rebase then fast-forward' y "Done: $forgejo_url"
+[[ $(< "$MERGE_LOG") == rebase ]]
+export PR_JSON="$(jq -c '.base.repo.allow_rebase = false' <<< "$ready")"
+confirm 'Squash and merge' y "Done: $forgejo_url"
+[[ $(< "$MERGE_LOG") == squash ]]
+export FORGEJO_STALE=1
+if confirm 'Squash and merge' y 'Forgejo API returned HTTP 409'; then exit 1; else [[ $? == 1 ]]; fi
+
 printf 'PR notification checks passed.\n'

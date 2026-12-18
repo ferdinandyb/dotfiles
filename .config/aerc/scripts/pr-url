@@ -1,9 +1,26 @@
 #!/bin/bash
 set -euo pipefail
 
-caeml -j -O -H From,Message-ID | jq -er '
-	select((.headers.from // []) | any(endswith("<notifications@github.com>")))
-	| (.headers["message-id"] // "")
-	| capture("^(?<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/(?<num>[1-9][0-9]*)(/[^[:space:]<>]+)?@github\\.com$")
-	| "https://github.com/\(.repo)/pull/\(.num)"
-' || { printf 'Not a GitHub PR notification email.\n' >&2; exit 1; }
+caeml -j -O -H From,Message-ID,X-Forgejo-Issue-Link | jq -er '
+	def from($address):
+		(.from // []) | any(ascii_downcase | endswith("<\($address | ascii_downcase)>"));
+
+	{
+		"https://git.vpn.ferdinandy.com": "noreply@ferdinandy.com"
+	} as $forgejo_instances
+	| .headers
+	| if from("notifications@github.com") then
+		.["message-id"] | strings
+		| capture("^(?<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/(?<num>[1-9][0-9]*)(/[^[:space:]<>]+)?@github\\.com$")
+		| "https://github.com/\(.repo)/pull/\(.num)"
+	else
+		. as $headers
+		| (.["x-forgejo-issue-link"] | select(length == 1) | .[0]) as $url
+		| $forgejo_instances | to_entries[]
+		| .key as $base_url | .value as $sender
+		| select($headers | from($sender))
+		| $url
+		| select(startswith($base_url + "/"))
+		| select(.[$base_url | length:] | test("^/(?!\\.{1,2}/)[A-Za-z0-9_.-]+/(?!\\.{1,2}/)[A-Za-z0-9_.-]+/pulls/[1-9][0-9]*\\z"))
+	end
+' || { printf 'Not a PR notification from GitHub or a configured Forgejo instance.\n' >&2; exit 1; }

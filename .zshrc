@@ -171,7 +171,14 @@ setup_ssh_agent() {
 	fi
 }
 
-if [ $HOST = mashenka ]; then
+if [[ -n $TERMUX_VERSION ]]; then
+	if [[ -n $XDG_RUNTIME_DIR ]]; then
+		rbw_runtime_dir="$XDG_RUNTIME_DIR/rbw"
+	else
+		rbw_runtime_dir="${TMPDIR:-/tmp}/rbw-$UID"
+	fi
+	export SSH_AUTH_SOCK="$rbw_runtime_dir/ssh-agent-socket"
+elif [ $HOST = mashenka ]; then
 	setup_ssh_agent
 	if [ "${gnupg_SSH_AUTH_SOCK_by:-0}" -ne $$ ]; then
 		export SSH_AUTH_SOCK="$HOME/.bitwarden-ssh-agent.sock"

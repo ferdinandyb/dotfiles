@@ -4,6 +4,7 @@ copy-to=Sent
 pgp-key-id=D92449B0F2D9363A2DE3260B207C0A2055199A65
 pgp-auto-sign=false
 pgp-opportunistic-encrypt=false
+pama-auto-switch = true
 
 [bence]
 # source=notmuch://~/.mail/
